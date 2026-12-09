@@ -38,3 +38,5 @@ use the editor.
 - Use logical direction classes (`ms-`, `pe-`, `text-start`, `start-`) instead of left/right ones. Why: the whole app is RTL.
 - Digits shown to users go through `toArabicDigits` in `src/lib/arabic.ts`. Why: identical output on server and browser.
 - Route metadata uses `pageMeta` from `src/lib/seo.ts`. Why: consistent titles and share tags.
+- Which lessons a student can open is decided only in `src/lib/lesson-access.ts`; loaders and pages call it instead of reading `status` directly. Why: one place owns the lock rule, so a locked lesson cannot leak through a link or a direct address.
+- Page tests render through `src/test/render-at.tsx`, which drops the root head links. Why: jsdom never finishes loading the remote web-font stylesheet, so the router would hang before the page appears.

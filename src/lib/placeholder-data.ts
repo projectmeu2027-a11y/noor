@@ -79,3 +79,23 @@ export const adminData = {
     { id: "3", name: "مستخدم تجريبي ٣", detail: "مشرف", state: "تجريبي" },
   ],
 };
+
+/** Sections inside a lesson page. Real audio, text and exercises replace these later. */
+export const lessonSections = [
+  { key: "listen", title: "أستمع", text: "هنا يُضاف تسجيل صوتي لنص الدرس." },
+  { key: "read", title: "أقرأ", text: "هنا يُضاف نص الدرس من الكتاب الرسمي." },
+  { key: "practice", title: "أتدرّب", text: "هنا تُضاف تدريبات الدرس وأنشطته." },
+] as const;
+
+/** One sample question so the quiz page can show its shape before the real bank exists. */
+export const sampleQuestion = {
+  prompt: "نص السؤال التجريبي يظهر هنا",
+  options: ["الخيار الأول", "الخيار الثاني", "الخيار الثالث", "الخيار الرابع"],
+};
+
+/** Fixed conversation examples for the assistant page; not real replies. */
+export const assistantMessages = [
+  { from: "noor", text: "رسالة تجريبية من نور تظهر هنا." },
+  { from: "child", text: "رسالة تجريبية من الطفل تظهر هنا." },
+  { from: "noor", text: "ردّ تجريبي آخر من نور يظهر هنا." },
+] as const;

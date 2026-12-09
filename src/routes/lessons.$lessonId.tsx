@@ -1,23 +1,30 @@
 import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, BookOpenText, Gamepad2, Headphones, ListChecks, PencilLine } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpenText,
+  Gamepad2,
+  Headphones,
+  ListChecks,
+  Lock,
+  PencilLine,
+} from "lucide-react";
 
 import { AppShell } from "@/components/noor/AppShell";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
 import { Card, PageHeader, PlaceholderBadge, ProgressBar } from "@/components/noor/ui-bits";
-import { lessons } from "@/lib/placeholder-data";
+import { adjacentLessonIds, findLesson, isLessonLocked } from "@/lib/lesson-access";
+import { lessonSections, sampleChild } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
+
+const sectionIcons = { listen: Headphones, read: BookOpenText, practice: PencilLine } as const;
 
 export const Route = createFileRoute("/lessons/$lessonId")({
   loader: ({ params }) => {
-    const index = lessons.findIndex((l) => l.id === params.lessonId);
-    const lesson = lessons[index];
+    const lesson = findLesson(params.lessonId);
     if (!lesson) throw notFound();
-    return {
-      lesson,
-      previousId: lessons[index - 1]?.id ?? null,
-      nextId: lessons[index + 1]?.id ?? null,
-    };
+    return { lesson, ...adjacentLessonIds(lesson.id) };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
@@ -57,14 +64,37 @@ function LessonError({ error }: ErrorComponentProps) {
   );
 }
 
-const parts = [
-  { icon: Headphones, title: "أستمع", text: "هنا يُضاف تسجيل صوتي لنص الدرس." },
-  { icon: BookOpenText, title: "أقرأ", text: "هنا يُضاف نص الدرس من الكتاب الرسمي." },
-  { icon: PencilLine, title: "أتدرّب", text: "هنا تُضاف تدريبات الدرس وأنشطته." },
-];
+function LockedLesson({ lessonId }: { lessonId: string }) {
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-md text-center">
+        <Mascot className="mx-auto w-40" />
+        <h1 className="mt-4 text-3xl font-extrabold text-foreground">هذا الدرس مقفل</h1>
+        <p className="mt-2 text-lg text-muted-foreground">
+          أكمل الدرس السابق أولًا لتفتح نور هذا الدرس.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            to="/lessons/$lessonId"
+            params={{ lessonId: sampleChild.currentLessonId }}
+            className={buttonStyles({ size: "lg" })}
+          >
+            أكمل درسك الحالي
+            <ArrowLeft aria-hidden="true" />
+          </Link>
+          <Link to="/lessons" className={buttonStyles({ variant: "outline", size: "lg" })}>
+            كل الدروس
+          </Link>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
 
 function LessonDetails() {
   const { lesson, previousId, nextId } = Route.useLoaderData();
+
+  if (isLessonLocked(lesson)) return <LockedLesson lessonId={lesson.id} />;
 
   return (
     <AppShell>
@@ -83,18 +113,21 @@ function LessonDetails() {
       </Card>
 
       <div className="grid gap-5 md:grid-cols-3">
-        {parts.map(({ icon: Icon, title, text }) => (
-          <Card key={title}>
-            <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-gradient-primary text-primary-foreground">
-              <Icon className="size-7" aria-hidden="true" />
-            </div>
-            <h2 className="text-2xl font-bold text-foreground">{title}</h2>
-            <div className="mt-3 rounded-2xl border-2 border-dashed border-border bg-muted p-5 text-center">
-              <PlaceholderBadge>مكان مخصّص للمحتوى</PlaceholderBadge>
-              <p className="mt-2 text-muted-foreground">{text}</p>
-            </div>
-          </Card>
-        ))}
+        {lessonSections.map((section) => {
+          const Icon = sectionIcons[section.key];
+          return (
+            <Card key={section.key}>
+              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-gradient-primary text-primary-foreground">
+                <Icon className="size-7" aria-hidden="true" />
+              </div>
+              <h2 className="text-2xl font-bold text-foreground">{section.title}</h2>
+              <div className="mt-3 rounded-2xl border-2 border-dashed border-border bg-muted p-5 text-center">
+                <PlaceholderBadge>مكان مخصّص للمحتوى</PlaceholderBadge>
+                <p className="mt-2 text-muted-foreground">{section.text}</p>
+              </div>
+            </Card>
+          );
+        })}
       </div>
 
       <div className="mt-8 flex flex-wrap gap-4">
@@ -110,7 +143,11 @@ function LessonDetails() {
 
       <nav className="mt-8 flex flex-wrap justify-between gap-4" aria-label="التنقل بين الدروس">
         {previousId ? (
-          <Link to="/lessons/$lessonId" params={{ lessonId: previousId }} className={buttonStyles({ variant: "outline" })}>
+          <Link
+            to="/lessons/$lessonId"
+            params={{ lessonId: previousId }}
+            className={buttonStyles({ variant: "outline" })}
+          >
             <ArrowRight aria-hidden="true" />
             الدرس السابق
           </Link>
@@ -118,7 +155,11 @@ function LessonDetails() {
           <span />
         )}
         {nextId && (
-          <Link to="/lessons/$lessonId" params={{ lessonId: nextId }} className={buttonStyles({ variant: "outline" })}>
+          <Link
+            to="/lessons/$lessonId"
+            params={{ lessonId: nextId }}
+            className={buttonStyles({ variant: "outline" })}
+          >
             الدرس التالي
             <ArrowLeft aria-hidden="true" />
           </Link>

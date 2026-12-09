@@ -64,7 +64,11 @@ function Index() {
                 ابدأ التعلّم
                 <ArrowLeft aria-hidden="true" />
               </Link>
-              <Link to="/login" className={buttonStyles({ variant: "gold", size: "lg" })}>
+              <Link
+                to="/login"
+                search={{ role: "parent" }}
+                className={buttonStyles({ variant: "gold", size: "lg" })}
+              >
                 <UserRound aria-hidden="true" />
                 دخول ولي الأمر
               </Link>

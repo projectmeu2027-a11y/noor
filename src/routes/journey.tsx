@@ -4,6 +4,7 @@ import { Check, Lock, Play } from "lucide-react";
 import { AppShell } from "@/components/noor/AppShell";
 import { Mascot } from "@/components/noor/Mascot";
 import { PageHeader, Stars } from "@/components/noor/ui-bits";
+import { isLessonLocked } from "@/lib/lesson-access";
 import { lessons } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,7 @@ function JourneyPage() {
 
       <ol className="relative mx-auto max-w-md">
         {lessons.map((lesson, i) => {
-          const locked = lesson.status === "locked";
+          const locked = isLessonLocked(lesson);
           const node = (
             <span
               className={cn(

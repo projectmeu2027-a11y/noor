@@ -4,6 +4,7 @@ import { ArrowLeft, Lock } from "lucide-react";
 import { AppShell } from "@/components/noor/AppShell";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Card, NoticeBanner, PageHeader, ProgressBar, Stars } from "@/components/noor/ui-bits";
+import { isLessonLocked } from "@/lib/lesson-access";
 import { lessons } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
 
@@ -35,7 +36,7 @@ function LessonsPage() {
                     <Stars count={lesson.stars} />
                   </div>
                   <ProgressBar value={lesson.progress} label="التقدّم" />
-                  {lesson.status === "locked" ? (
+                  {isLessonLocked(lesson) ? (
                     <span className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-muted font-display font-bold text-muted-foreground">
                       <Lock className="size-5" aria-hidden="true" />
                       مقفل

@@ -7,7 +7,7 @@ import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
 import { Card, NoticeBanner, PageHeader, PlaceholderBadge } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
-import { quizzes } from "@/lib/placeholder-data";
+import { quizzes, sampleQuestion } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
@@ -15,8 +15,6 @@ export const Route = createFileRoute("/quizzes")({
   head: () => ({ meta: pageMeta("الاختبارات", "اختبارات قصيرة تقيس تقدّم الطفل في القراءة في منصة نور.") }),
   component: QuizzesPage,
 });
-
-const sampleOptions = ["الخيار الأول", "الخيار الثاني", "الخيار الثالث", "الخيار الرابع"];
 
 function QuizzesPage() {
   const [selected, setSelected] = useState<number | null>(null);
@@ -55,10 +53,10 @@ function QuizzesPage() {
         <Card>
           <PlaceholderBadge className="mb-3">مثال على شكل السؤال</PlaceholderBadge>
           <h2 id="sample-question" className="text-2xl font-extrabold text-foreground">
-            نص السؤال التجريبي يظهر هنا
+            {sampleQuestion.prompt}
           </h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2" role="group" aria-label="خيارات الإجابة">
-            {sampleOptions.map((option, i) => (
+            {sampleQuestion.options.map((option, i) => (
               <button
                 key={option}
                 type="button"

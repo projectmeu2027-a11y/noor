@@ -8,7 +8,15 @@ import { Card, NoticeBanner } from "@/components/noor/ui-bits";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
+type LoginSearch = { role?: "child" | "parent" };
+
+/** The home page sends parents here with ?role=parent. */
+function parseSearch(search: Record<string, unknown>): LoginSearch {
+  return search["role"] === "parent" ? { role: "parent" } : {};
+}
+
 export const Route = createFileRoute("/login")({
+  validateSearch: parseSearch,
   head: () => ({ meta: pageMeta("تسجيل الدخول", "واجهة تسجيل الدخول إلى منصة نور للأطفال وأولياء الأمور.") }),
   component: LoginPage,
 });
@@ -17,7 +25,8 @@ const fieldClass =
   "mt-2 block min-h-14 w-full rounded-2xl border-2 border-input bg-card px-4 text-lg text-foreground focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring";
 
 function LoginPage() {
-  const [role, setRole] = useState<"child" | "parent">("child");
+  const { role: requestedRole } = Route.useSearch();
+  const [role, setRole] = useState<"child" | "parent">(requestedRole ?? "child");
 
   return (
     <AppShell>

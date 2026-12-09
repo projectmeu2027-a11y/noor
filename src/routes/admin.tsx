@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen, CircleHelp, Gamepad2, Plus, Users } from "lucide-react";
 
@@ -23,6 +23,44 @@ const sections = [
 
 type SectionKey = (typeof sections)[number]["key"];
 
+/**
+ * Arrow keys move between tabs in reading order, which is right-to-left here,
+ * and Home/End jump to the first and last tab.
+ */
+function handleTabsKeyDown(
+  event: KeyboardEvent<HTMLDivElement>,
+  active: SectionKey,
+  onSelect: (key: SectionKey) => void,
+) {
+  const order = sections.map((section) => section.key);
+  const current = order.indexOf(active);
+  let next = current;
+
+  switch (event.key) {
+    case "ArrowLeft":
+      next = (current + 1) % order.length;
+      break;
+    case "ArrowRight":
+      next = (current - 1 + order.length) % order.length;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = order.length - 1;
+      break;
+    default:
+      return;
+  }
+
+  const key = order[next];
+  if (key === undefined) return;
+
+  event.preventDefault();
+  onSelect(key);
+  event.currentTarget.querySelector<HTMLElement>(`#tab-${key}`)?.focus();
+}
+
 function AdminDashboard() {
   const [active, setActive] = useState<SectionKey>("lessons");
   const section = sections.find((s) => s.key === active) ?? sections[0];
@@ -35,7 +73,12 @@ function AdminDashboard() {
         الجداول تعرض بيانات تجريبية، وأزرار الإضافة والتعديل تُفعّل في مرحلة لاحقة.
       </NoticeBanner>
 
-      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4" role="tablist" aria-label="أقسام الإدارة">
+      <div
+        className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4"
+        role="tablist"
+        aria-label="أقسام الإدارة"
+        onKeyDown={(event) => handleTabsKeyDown(event, active, setActive)}
+      >
         {sections.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -44,6 +87,7 @@ function AdminDashboard() {
             id={`tab-${key}`}
             aria-selected={active === key}
             aria-controls="admin-panel"
+            tabIndex={active === key ? 0 : -1}
             onClick={() => setActive(key)}
             className={cn(
               "flex min-h-16 items-center justify-center gap-2 rounded-2xl border-2 font-display text-lg font-bold transition-colors focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring",

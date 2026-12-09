@@ -5,6 +5,7 @@ import { AppShell } from "@/components/noor/AppShell";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
 import { Card, NoticeBanner, PageHeader, PlaceholderBadge } from "@/components/noor/ui-bits";
+import { assistantMessages } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
@@ -12,12 +13,6 @@ export const Route = createFileRoute("/assistant")({
   head: () => ({ meta: pageMeta("المساعدة نور", "واجهة المساعدة نور التي ستُضاف لاحقًا إلى منصة نور.") }),
   component: AssistantPage,
 });
-
-const sampleMessages = [
-  { from: "noor", text: "رسالة تجريبية من نور تظهر هنا." },
-  { from: "child", text: "رسالة تجريبية من الطفل تظهر هنا." },
-  { from: "noor", text: "ردّ تجريبي آخر من نور يظهر هنا." },
-] as const;
 
 function AssistantPage() {
   return (
@@ -35,7 +30,7 @@ function AssistantPage() {
       <Card className="mt-8">
         <PlaceholderBadge className="mb-4">مثال توضيحي لشكل المحادثة</PlaceholderBadge>
         <ul className="space-y-4">
-          {sampleMessages.map((message, i) => (
+          {assistantMessages.map((message, i) => (
             <li
               key={i}
               className={cn("flex items-end gap-3", message.from === "child" && "flex-row-reverse")}
