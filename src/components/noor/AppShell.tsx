@@ -1,0 +1,160 @@
+import { useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { Menu, X } from "lucide-react";
+
+import owl from "@/assets/noor-owl.webp.asset.json";
+import { cn } from "@/lib/utils";
+import { buttonStyles } from "./button-styles";
+
+const childNav = [
+  { to: "/", label: "الرئيسية" },
+  { to: "/child", label: "لوحتي" },
+  { to: "/journey", label: "رحلة التعلم" },
+  { to: "/lessons", label: "الدروس" },
+  { to: "/games", label: "الألعاب" },
+  { to: "/quizzes", label: "الاختبارات" },
+  { to: "/assistant", label: "المساعدة نور" },
+] as const;
+
+const adultNav = [
+  { to: "/parent", label: "لوحة ولي الأمر" },
+  { to: "/admin", label: "لوحة الإدارة" },
+  { to: "/login", label: "تسجيل الدخول" },
+  { to: "/register", label: "حساب جديد" },
+] as const;
+
+function Logo() {
+  return (
+    <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="نور – الصفحة الرئيسية">
+      <img src={owl.url} alt="" width={44} height={44} className="size-11" />
+      <span className="font-display text-2xl font-black text-primary">نور</span>
+    </Link>
+  );
+}
+
+function SiteHeader() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <Logo />
+
+        <nav aria-label="التنقل الرئيسي" className="hidden items-center gap-1 xl:flex">
+          {childNav.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              activeOptions={{ exact: item.to === "/" }}
+              className="rounded-full px-4 py-2 font-display font-bold text-foreground transition-colors hover:bg-secondary"
+              activeProps={{ className: "bg-secondary text-primary" }}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            to="/parent"
+            className={cn(buttonStyles({ variant: "outline", size: "sm" }), "hidden sm:inline-flex")}
+          >
+            ولي الأمر
+          </Link>
+          <Link to="/login" className={cn(buttonStyles({ size: "sm" }), "hidden sm:inline-flex")}>
+            دخول
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-controls="site-menu"
+            aria-label={open ? "إغلاق القائمة" : "فتح القائمة"}
+            className="flex size-12 items-center justify-center rounded-full bg-secondary text-primary xl:hidden"
+          >
+            {open ? <X className="size-6" /> : <Menu className="size-6" />}
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <nav
+          id="site-menu"
+          aria-label="قائمة الصفحات"
+          className="border-t border-border bg-background px-4 pb-5 pt-3 xl:hidden"
+        >
+          <ul className="mx-auto grid max-w-7xl gap-2 sm:grid-cols-2">
+            {[...childNav, ...adultNav].map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  onClick={() => setOpen(false)}
+                  activeOptions={{ exact: item.to === "/" }}
+                  className="block rounded-2xl bg-card px-5 py-3 font-display text-lg font-bold text-foreground shadow-soft"
+                  activeProps={{ className: "text-primary ring-2 ring-primary/40" }}
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </header>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="mt-16 border-t border-border bg-secondary/50">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-3">
+        <div>
+          <Logo />
+          <p className="mt-3 max-w-xs text-muted-foreground">
+            منصة تفاعلية لتعليم القراءة العربية لطلبة الصف الأول في الأردن.
+          </p>
+        </div>
+        <nav aria-label="صفحات الطفل">
+          <h2 className="mb-3 text-lg font-bold text-foreground">للأطفال</h2>
+          <ul className="grid grid-cols-2 gap-2">
+            {childNav.slice(1).map((item) => (
+              <li key={item.to}>
+                <Link to={item.to} className="font-medium text-foreground hover:text-primary hover:underline">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <nav aria-label="صفحات الكبار">
+          <h2 className="mb-3 text-lg font-bold text-foreground">للأهل والإدارة</h2>
+          <ul className="grid grid-cols-2 gap-2">
+            {adultNav.map((item) => (
+              <li key={item.to}>
+                <Link to={item.to} className="font-medium text-foreground hover:text-primary hover:underline">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+      <p className="border-t border-border px-4 py-4 text-center text-sm text-muted-foreground">
+        نور – القراءة العربية الذكية · مشروع تخرّج · نسخة تجريبية للواجهات
+      </p>
+    </footer>
+  );
+}
+
+/** Header, page body and footer shared by every page. */
+export function AppShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="flex min-h-screen flex-col bg-background">
+      <SiteHeader />
+      <main className={cn("flex-1", !wide && "mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10")}>
+        {children}
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Shared UI lives in `src/components/noor/` (AppShell, Mascot, button-styles, ui-bits); every page wraps its body in `AppShell`. Why: one header, footer and look across all pages.
+- Sample content comes only from `src/lib/placeholder-data.ts`; pages never hard-code lesson, quiz or user data. Why: real textbook content replaces one file later.
+- The mascot is rendered only through `Mascot`, which reads one asset pointer in `src/assets/`. Why: swapping in the official model is a one-file change.
+- Colors, gradients and shadows are tokens and `@utility` classes in `src/styles.css`; components use no raw color classes. Why: keeps the purple/lavender/gold identity consistent.
+- Use logical direction classes (`ms-`, `pe-`, `text-start`, `start-`) instead of left/right ones. Why: the whole app is RTL.
+- Digits shown to users go through `toArabicDigits` in `src/lib/arabic.ts`. Why: identical output on server and browser.
+- Route metadata uses `pageMeta` from `src/lib/seo.ts`. Why: consistent titles and share tags.
