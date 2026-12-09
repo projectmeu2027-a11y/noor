@@ -1,6 +1,7 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { nextAdminSection } from "@/lib/admin-tabs";
 import { renderAt } from "./render-at";
 
 describe("locked lessons", () => {
@@ -54,25 +55,17 @@ describe("home page", () => {
   });
 });
 
-describe("admin tabs", () => {
-  it("moves between sections with the arrow keys", async () => {
+describe("admin access and tabs", () => {
+  it("redirects a signed-out visitor away from admin data", async () => {
     renderAt("/admin");
 
-    const lessonsTab = await screen.findByRole("tab", { name: "الدروس" });
-    expect(lessonsTab).toHaveAttribute("aria-selected", "true");
-
-    fireEvent.keyDown(lessonsTab, { key: "ArrowLeft" });
-    expect(await screen.findByRole("tab", { name: "الأسئلة" })).toHaveAttribute("aria-selected", "true");
-
-    fireEvent.keyDown(screen.getByRole("tab", { name: "الأسئلة" }), { key: "Home" });
-    expect(await screen.findByRole("tab", { name: "الدروس" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "تسجيل الدخول" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "الدروس" })).not.toBeInTheDocument();
   });
 
-  it("keeps only the selected tab in the tab order", async () => {
-    renderAt("/admin");
-
-    const lessonsTab = await screen.findByRole("tab", { name: "الدروس" });
-    expect(lessonsTab).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("tab", { name: "المستخدمون" })).toHaveAttribute("tabindex", "-1");
+  it("moves between admin sections in RTL keyboard order", () => {
+    expect(nextAdminSection("lessons", "ArrowLeft")).toBe("questions");
+    expect(nextAdminSection("questions", "Home")).toBe("lessons");
+    expect(nextAdminSection("lessons", "End")).toBe("users");
   });
 });

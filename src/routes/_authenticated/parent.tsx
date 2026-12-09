@@ -1,0 +1,188 @@
+import { useState, type FormEvent } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { BookOpen, Lightbulb, ListChecks, Star } from "lucide-react";
+
+import { AppShell } from "@/components/noor/AppShell";
+import { AccessDenied } from "@/components/noor/AccessDenied";
+import { buttonStyles } from "@/components/noor/button-styles";
+import { Card, NoticeBanner, PageHeader, ProgressBar, StatCard } from "@/components/noor/ui-bits";
+import { toArabicDigits } from "@/lib/arabic";
+import { parentDashboardQueryOptions } from "@/lib/dashboard-queries";
+import { createChildAccount, resetChildPassword, type ParentChildView } from "@/lib/noor.functions";
+import { pageMeta } from "@/lib/seo";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/parent")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(parentDashboardQueryOptions),
+  head: () => ({ meta: pageMeta("لوحة ولي الأمر", "متابعة أطفالك المرتبطين بحسابك وإنشاء حساباتهم وإدارة كلمات مرورهم.") }),
+  component: ParentDashboard,
+});
+
+const statusLabel = { not_started: "لم يبدأ", in_progress: "قيد التعلّم", completed: "مكتمل" } as const;
+const fieldClass = "mt-2 block min-h-14 w-full rounded-2xl border-2 border-input bg-card px-4 text-lg text-foreground focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring";
+
+function recommendationsFor(child: ParentChildView): string[] {
+  const recommendations = [];
+  if (child.completedLessons === 0) recommendations.push("ابدأ مع طفلك بالدرس الأول وخصّص وقتًا قصيرًا للقراءة.");
+  else recommendations.push("راجع مع طفلك آخر درس قبل الانتقال إلى الدرس التالي.");
+  if (child.quizResults.every((quiz) => quiz.score === null)) recommendations.push("بعد إكمال الدرس، شجّع طفلك على حل الاختبار القصير.");
+  else recommendations.push("راجع نتائج الاختبارات مع طفلك واحتفل بالتقدّم الذي حققه.");
+  return recommendations;
+}
+
+function ParentDashboard() {
+  const { data } = useSuspenseQuery(parentDashboardQueryOptions);
+  const queryClient = useQueryClient();
+  const createChild = useServerFn(createChildAccount);
+  const resetPassword = useServerFn(resetChildPassword);
+  const [selectedChildId, setSelectedChildId] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
+  const [childPassword, setChildPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  if (data.status === "forbidden") return <AppShell><AccessDenied /></AppShell>;
+  const selected = data.children.find((child) => child.id === selectedChildId) ?? data.children[0];
+
+  async function refreshChildren() {
+    await queryClient.invalidateQueries({ queryKey: ["parent-dashboard"] });
+  }
+
+  async function addChild(event: FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    setMessage("");
+    try {
+      const child = await createChild({ data: { displayName, username, password: childPassword } });
+      setSelectedChildId(child.id);
+      setDisplayName("");
+      setUsername("");
+      setChildPassword("");
+      setMessage(`تم إنشاء حساب ${child.displayName} وربطه بحسابك.`);
+      await refreshChildren();
+    } catch {
+      setError("تعذّر إنشاء الحساب. جرّب اسم مستخدم آخر وتحقق من كلمة المرور.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function changeChildPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!selected) return;
+    setLoading(true);
+    setError("");
+    setMessage("");
+    try {
+      await resetPassword({ data: { childId: selected.id, password: newPassword } });
+      setNewPassword("");
+      setMessage(`تم تغيير كلمة مرور ${selected.name}.`);
+    } catch {
+      setError("تعذّر تغيير كلمة المرور. حاول مرة أخرى.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <AppShell>
+      <PageHeader title="لوحة ولي الأمر" subtitle={selected ? `متابعة تقدّم ${selected.name} في القراءة.` : "أنشئ حساب طفلك الأول لبدء رحلة التعلّم."} />
+
+      <Card className="mb-8">
+        <h2 className="text-2xl font-extrabold text-foreground">إضافة حساب طفل</h2>
+        <p className="mt-1 text-muted-foreground">استخدم أحرفًا إنجليزية وأرقامًا لاسم المستخدم، وكلمة مرور من ٨ خانات على الأقل.</p>
+        <form className="mt-5 grid gap-4 md:grid-cols-3" onSubmit={addChild}>
+          <label className="block font-bold text-foreground">اسم الطفل
+            <input required maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} className={fieldClass} autoComplete="off" />
+          </label>
+          <label className="block font-bold text-foreground">اسم المستخدم
+            <input required minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,23}" dir="ltr" value={username} onChange={(event) => setUsername(event.target.value)} className={fieldClass} autoComplete="off" />
+          </label>
+          <label className="block font-bold text-foreground">كلمة المرور
+            <input type="password" required minLength={8} maxLength={72} value={childPassword} onChange={(event) => setChildPassword(event.target.value)} className={fieldClass} autoComplete="new-password" />
+          </label>
+          <button type="submit" disabled={loading} className={cn(buttonStyles(), "md:col-span-3")}>{loading ? "يرجى الانتظار…" : "إنشاء حساب الطفل"}</button>
+        </form>
+        {message && <p role="status" className="mt-4 font-bold text-primary">{message}</p>}
+        {error && <p role="alert" className="mt-4 font-bold text-destructive">{error}</p>}
+      </Card>
+
+      {data.children.length > 1 && (
+        <label className="mb-6 block max-w-md font-bold text-foreground">اختر الطفل
+          <select value={selected?.id ?? ""} onChange={(event) => setSelectedChildId(event.target.value)} className={fieldClass}>
+            {data.children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
+          </select>
+        </label>
+      )}
+
+      {!selected ? (
+        <NoticeBanner title="لا يوجد أطفال مرتبطون بهذا الحساب">استخدم نموذج إضافة حساب طفل أعلاه؛ لن تظهر لك بيانات أي طفل آخر.</NoticeBanner>
+      ) : (
+        <>
+          <section className="grid gap-5 sm:grid-cols-3" aria-label="ملخّص التقدّم">
+            <StatCard icon={<BookOpen />} label="الدروس المكتملة" value={`${toArabicDigits(selected.completedLessons)} من ${toArabicDigits(selected.totalLessons)}`} />
+            <StatCard icon={<Star />} label="النجوم" value={toArabicDigits(selected.stars)} />
+            <StatCard icon={<ListChecks />} label="اختبارات مُنجزة" value={toArabicDigits(selected.quizResults.filter((quiz) => quiz.score !== null).length)} />
+          </section>
+
+          <div className="mt-8 grid gap-6 lg:grid-cols-2">
+            <Card>
+              <h2 className="mb-4 text-2xl font-extrabold text-foreground">تقدّم الطفل</h2>
+              <ProgressBar value={selected.overallProgress} label="التقدّم العام" />
+              <h3 className="mb-3 mt-6 text-xl font-bold text-foreground">إكمال الدروس</h3>
+              <ul className="space-y-3">
+                {selected.lessons.map((lesson) => (
+                  <li key={lesson.id} className="rounded-2xl bg-muted p-4"><ProgressBar value={lesson.progress} label={`${lesson.title} · ${statusLabel[lesson.status]}`} /></li>
+                ))}
+              </ul>
+            </Card>
+
+            <div className="space-y-6">
+              <Card>
+                <h2 className="mb-4 text-2xl font-extrabold text-foreground">نتائج الاختبارات</h2>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start">
+                    <thead><tr className="border-b border-border text-muted-foreground"><th scope="col" className="py-2 text-start font-bold">الاختبار</th><th scope="col" className="py-2 text-start font-bold">النتيجة</th></tr></thead>
+                    <tbody>
+                      {selected.quizResults.map((quiz) => (
+                        <tr key={quiz.id} className="border-b border-border last:border-0">
+                          <td className="py-3 font-bold text-foreground">{quiz.title}</td>
+                          <td className="py-3 text-foreground">{quiz.score !== null && quiz.maxScore !== null ? `${toArabicDigits(quiz.score)} من ${toArabicDigits(quiz.maxScore)}` : "لم يُحلّ بعد"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+
+              <Card>
+                <h2 className="mb-4 text-2xl font-extrabold text-foreground">توصيات للتعلّم</h2>
+                <ul className="space-y-3">
+                  {recommendationsFor(selected).map((text) => (
+                    <li key={text} className="flex items-start gap-3 rounded-2xl bg-accent p-4 text-accent-foreground"><Lightbulb className="mt-1 size-6 shrink-0" aria-hidden="true" /><span>{text}</span></li>
+                  ))}
+                </ul>
+              </Card>
+            </div>
+          </div>
+
+          <Card className="mt-8">
+            <h2 className="text-2xl font-extrabold text-foreground">إدارة دخول {selected.name}</h2>
+            <form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={changeChildPassword}>
+              <label className="block min-w-64 flex-1 font-bold text-foreground">كلمة مرور جديدة للطفل
+                <input type="password" required minLength={8} maxLength={72} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className={fieldClass} autoComplete="new-password" />
+              </label>
+              <button type="submit" disabled={loading} className={buttonStyles({ variant: "outline" })}>تغيير كلمة مرور الطفل</button>
+            </form>
+          </Card>
+        </>
+      )}
+    </AppShell>
+  );
+}
