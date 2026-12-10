@@ -10,6 +10,8 @@ import { toArabicDigits } from "@/lib/arabic";
 import { quizzes, sampleQuestion } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth-context";
+import { LiveQuizzes } from "@/components/noor/LiveQuizzes";
 
 export const Route = createFileRoute("/quizzes")({
   head: () => ({ meta: pageMeta("الاختبارات", "اختبارات قصيرة تقيس تقدّم الطفل في القراءة في منصة نور.") }),
@@ -18,6 +20,7 @@ export const Route = createFileRoute("/quizzes")({
 
 function QuizzesPage() {
   const [selected, setSelected] = useState<number | null>(null);
+  const { user, isLoading } = useAuth();
 
   return (
     <AppShell>
@@ -27,9 +30,11 @@ function QuizzesPage() {
         aside={<Mascot priority className="w-24 sm:w-32" />}
       />
       <NoticeBanner title="الأسئلة الرسمية لم تُضف بعد">
-        الاختبارات والنتائج الظاهرة هنا تجريبية لعرض شكل الصفحة فقط.
+        الاختبارات التجريبية ليست من الكتاب الرسمي. المحتوى العام للحروف يُوسم بوضوح. عند دخول الطفل تُحفظ النتائج، وتُمنح نجوم أفضل نتيجة دون تكرار.
       </NoticeBanner>
 
+      {isLoading ? <p role="status">جارٍ التحقق من حسابك…</p> : user ? <LiveQuizzes key={user.id} userId={user.id} /> : <>
+      <p className="mt-6 font-bold text-muted-foreground">هذا عرض تجريبي فقط. سجّل الدخول بحساب الطفل لتبدأ اختبارًا وتحفظ نتيجته.</p>
       <div className="mt-8 grid gap-5 md:grid-cols-3">
         {quizzes.map((quiz) => (
           <Card key={quiz.id} className="flex flex-col gap-3">
@@ -80,6 +85,7 @@ function QuizzesPage() {
           </p>
         </Card>
       </section>
+      </>}
     </AppShell>
   );
 }

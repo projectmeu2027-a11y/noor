@@ -8,6 +8,20 @@
       "when": 1796843366799,
       "tag": "0000_create_noor_auth_and_learning_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796926050743,
+      "tag": "0001_finish_quiz_attempt_once",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796926171309,
+      "tag": "0002_apply_approved_quiz_rewards",
+      "breakpoints": true
     }
   ]
 }

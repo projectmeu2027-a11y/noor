@@ -8,6 +8,8 @@ import { isLessonLocked } from "@/lib/lesson-access";
 import { lessons } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth-context";
+import { LiveLearningCatalog } from "@/components/noor/LiveLearning";
 
 export const Route = createFileRoute("/journey")({
   head: () => ({ meta: pageMeta("رحلة التعلّم", "مسار التعلّم في منصة نور: الدروس المنجزة والدرس الحالي والدروس القادمة.") }),
@@ -15,6 +17,7 @@ export const Route = createFileRoute("/journey")({
 });
 
 function JourneyPage() {
+  const { user, isLoading } = useAuth();
   return (
     <AppShell>
       <PageHeader
@@ -23,7 +26,7 @@ function JourneyPage() {
         aside={<Mascot priority className="w-24 sm:w-32" />}
       />
 
-      <ol className="relative mx-auto max-w-md">
+      {isLoading ? <p role="status">جارٍ التحقق من حسابك…</p> : user ? <LiveLearningCatalog key={user.id} userId={user.id} /> : <ol className="relative mx-auto max-w-md">
         {lessons.map((lesson, i) => {
           const locked = isLessonLocked(lesson);
           const node = (
@@ -79,6 +82,7 @@ function JourneyPage() {
           );
         })}
       </ol>
+      }
     </AppShell>
   );
 }

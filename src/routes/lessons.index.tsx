@@ -7,6 +7,8 @@ import { Card, NoticeBanner, PageHeader, ProgressBar, Stars } from "@/components
 import { isLessonLocked } from "@/lib/lesson-access";
 import { lessons } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
+import { useAuth } from "@/lib/auth-context";
+import { LiveLearningCatalog } from "@/components/noor/LiveLearning";
 
 export const Route = createFileRoute("/lessons/")({
   head: () => ({ meta: pageMeta("الدروس", "قائمة دروس القراءة العربية في منصة نور.") }),
@@ -15,6 +17,7 @@ export const Route = createFileRoute("/lessons/")({
 
 function LessonsPage() {
   const units = [...new Set(lessons.map((l) => l.unit))];
+  const { user, isLoading } = useAuth();
 
   return (
     <AppShell>
@@ -23,7 +26,7 @@ function LessonsPage() {
         العناوين الظاهرة هنا تجريبية، وستُستبدل بدروس كتاب اللغة العربية للصف الأول.
       </NoticeBanner>
 
-      {units.map((unit) => (
+      {isLoading ? <p role="status">جارٍ التحقق من حسابك…</p> : user ? <LiveLearningCatalog key={user.id} userId={user.id} /> : units.map((unit) => (
         <section key={unit} className="mt-8" aria-label={unit}>
           <h2 className="mb-4 text-2xl font-extrabold text-foreground">{unit}</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

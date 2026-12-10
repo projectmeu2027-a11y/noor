@@ -1,5 +1,11 @@
 import { lessons, type PlaceholderLesson } from "./placeholder-data";
 
+/** Live learning uses persisted completion, never the sample's status. */
+export function canOpenPersistedLesson(lessonId: string, orderedIds: string[], completedIds: Set<string>): boolean {
+  const index = orderedIds.indexOf(lessonId);
+  return index >= 0 && orderedIds.slice(0, index).every((id) => completedIds.has(id));
+}
+
 /** The lesson with this id, or undefined when no lesson has it. */
 export function findLesson(lessonId: string): PlaceholderLesson | undefined {
   return lessons.find((lesson) => lesson.id === lessonId);

@@ -40,3 +40,7 @@ use the editor.
 - Route metadata uses `pageMeta` from `src/lib/seo.ts`. Why: consistent titles and share tags.
 - Which lessons a student can open is decided only in `src/lib/lesson-access.ts`; loaders and pages call it instead of reading `status` directly. Why: one place owns the lock rule, so a locked lesson cannot leak through a link or a direct address.
 - Page tests render through `src/test/render-at.tsx`, which drops the root head links. Why: jsdom never finishes loading the remote web-font stylesheet, so the router would hang before the page appears.
+- Live quiz authorization and question loading live in `quiz.server.ts`; RPC declarations live in `quiz.functions.ts`, and grading/projection rules in `quiz-rules.ts`. Why: browser payloads never receive answer keys before completion.
+- Quiz attempt completion uses the service-only `finish_quiz_attempt_once` RPC after server-side child/ownership validation. Why: duplicate concurrent submissions cannot overwrite a completed score or change rewards.
+- Scope live quiz query keys by user ID. Why: switching accounts must not reuse another child's catalog/results.
+- Signed-in lessons and journeys use `learning.functions.ts` and `LiveLearning`; sample pages remain only for signed-out previews. Why: actual locks and progress come from saved rows, while old sample content remains intact.

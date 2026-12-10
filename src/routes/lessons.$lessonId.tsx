@@ -17,18 +17,19 @@ import { Card, PageHeader, PlaceholderBadge, ProgressBar } from "@/components/no
 import { adjacentLessonIds, findLesson, isLessonLocked } from "@/lib/lesson-access";
 import { lessonSections, sampleChild } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
+import { useAuth } from "@/lib/auth-context";
+import { LiveLearningLesson } from "@/components/noor/LiveLearning";
 
 const sectionIcons = { listen: Headphones, read: BookOpenText, practice: PencilLine } as const;
 
 export const Route = createFileRoute("/lessons/$lessonId")({
   loader: ({ params }) => {
     const lesson = findLesson(params.lessonId);
-    if (!lesson) throw notFound();
-    return { lesson, ...adjacentLessonIds(lesson.id) };
+    return { lesson, ...adjacentLessonIds(params.lessonId) };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
-      ? pageMeta(loaderData.lesson.title, `صفحة ${loaderData.lesson.title} في منصة نور (محتوى تجريبي).`)
+      && loaderData.lesson ? pageMeta(loaderData.lesson.title, `صفحة ${loaderData.lesson.title} في منصة نور (محتوى تجريبي).`)
       : [...pageMeta("الدرس", "صفحة درس في منصة نور."), { name: "robots", content: "noindex" }],
   }),
   component: LessonDetails,
@@ -93,6 +94,11 @@ function LockedLesson({ lessonId }: { lessonId: string }) {
 
 function LessonDetails() {
   const { lesson, previousId, nextId } = Route.useLoaderData();
+  const { user } = useAuth();
+  const { lessonId } = Route.useParams();
+
+  if (user) return <AppShell><LiveLearningLesson key={`${user.id}:${lessonId}`} userId={user.id} slug={lessonId} /></AppShell>;
+  if (!lesson) return <LessonNotFound />;
 
   if (isLessonLocked(lesson)) return <LockedLesson lessonId={lesson.id} />;
 

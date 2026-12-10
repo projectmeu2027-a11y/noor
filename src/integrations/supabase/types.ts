@@ -433,6 +433,15 @@ export type Database = {
     }
     Functions: {
       can_read_child: { Args: { _child_id: string }; Returns: boolean }
+      finish_quiz_attempt_once: {
+        Args: {
+          _attempt_id: string
+          _child_id: string
+          _max_score: number
+          _score: number
+        }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
