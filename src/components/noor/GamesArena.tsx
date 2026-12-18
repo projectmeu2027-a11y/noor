@@ -33,9 +33,7 @@ import {
   type ArabicLetterData,
 } from "@/lib/arabic-letters";
 import {
-  playCelebrateTone,
-  playSuccessTone,
-  playTryAgainTone,
+  playNoorReactionSound,
   SPEECH_EVALUATION_NOTE,
   speakArabic,
   stopSpeaking,
@@ -350,6 +348,7 @@ export function GamesArena({
     setPlacedTokens([]);
     setWrongStreak(0);
     setNoorState("greeting");
+    playNoorReactionSound("greeting");
     startedAtRef.current = Date.now();
     const first = round[0];
     if (first) {
@@ -363,6 +362,7 @@ export function GamesArena({
     setRoundFinished(false);
     setFeedback(null);
     setNoorState("goodbye");
+    playNoorReactionSound("goodbye");
   }
 
   const currentQuestion = questions[currentIndex];
@@ -380,24 +380,26 @@ export function GamesArena({
     setAttempts((prev) => [saved, ...prev]);
     setRoundFinished(true);
     setNoorState("celebrate");
-    playCelebrateTone();
+    playNoorReactionSound("celebrate");
   }
 
   function handleChoiceSelect(choiceId: string, isCorrect: boolean) {
     if (feedback || !currentQuestion) return;
     setSelectedChoiceId(choiceId);
     if (isCorrect) {
+      const nextState: NoorState = score + 1 >= 3 ? "excited" : "happy";
       setScore((s) => s + 1);
       setWrongStreak(0);
-      setNoorState(score + 1 >= 3 ? "excited" : "happy");
-      playSuccessTone();
+      setNoorState(nextState);
+      playNoorReactionSound(nextState);
       setFeedback({ correct: true, message: `أحسنت! ${currentQuestion.explanation}` });
       void speakArabic(`أحسنت! ${currentQuestion.explanation}`, { rate: slowSpeech ? 0.7 : 0.9 });
     } else {
       const nextStreak = wrongStreak + 1;
+      const nextState: NoorState = nextStreak >= 2 ? "hint" : "incorrect";
       setWrongStreak(nextStreak);
-      setNoorState(nextStreak >= 2 ? "hint" : "incorrect");
-      playTryAgainTone();
+      setNoorState(nextState);
+      playNoorReactionSound(nextState);
       setFeedback({
         correct: false,
         message:
@@ -429,19 +431,21 @@ export function GamesArena({
     const isCorrect =
       actual.length === expected.length && expected.every((tok, idx) => actual[idx] === tok);
     if (isCorrect) {
+      const nextState: NoorState = score + 1 >= 3 ? "excited" : "happy";
       setScore((s) => s + 1);
       setWrongStreak(0);
-      setNoorState(score + 1 >= 3 ? "excited" : "happy");
-      playSuccessTone();
+      setNoorState(nextState);
+      playNoorReactionSound(nextState);
       setFeedback({ correct: true, message: `ممتاز! ${currentQuestion.explanation}` });
       void speakArabic(`ممتاز! ${currentQuestion.displayWord ?? ""}`, {
         rate: slowSpeech ? 0.7 : 0.9,
       });
     } else {
       const nextStreak = wrongStreak + 1;
+      const nextState: NoorState = nextStreak >= 2 ? "hint" : "incorrect";
       setWrongStreak(nextStreak);
-      setNoorState(nextStreak >= 2 ? "hint" : "incorrect");
-      playTryAgainTone();
+      setNoorState(nextState);
+      playNoorReactionSound(nextState);
       setFeedback({
         correct: false,
         message:

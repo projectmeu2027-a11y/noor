@@ -26,8 +26,7 @@ import {
   getSimilarLettersFor,
 } from "@/lib/arabic-letters";
 import {
-  playSuccessTone,
-  playTryAgainTone,
+  playNoorReactionSound,
   SPEECH_EVALUATION_NOTE,
   speakArabic,
   stopSpeaking,
@@ -96,6 +95,13 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
 
   function say(text: string) {
     void speakArabic(text, { rate: slowMode ? 0.65 : 0.88 });
+  }
+
+  function changeTab(next: StudioTab) {
+    setActiveTab(next);
+    if (next === "writing") playNoorReactionSound("writing");
+    else if (next === "reading") playNoorReactionSound("reading");
+    else if (next === "quiz") playNoorReactionSound("teaching");
   }
 
   const tabs: ReadonlyArray<{ id: StudioTab; label: string }> = [
@@ -202,7 +208,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("writing")}
+                onClick={() => changeTab("writing")}
                 className={buttonStyles({ variant: "outline", size: "md" })}
               >
                 <PenLine aria-hidden="true" />
@@ -229,7 +235,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => changeTab(tab.id)}
             className={cn(
               buttonStyles({ variant: activeTab === tab.id ? "primary" : "soft", size: "md" }),
               "whitespace-nowrap",
@@ -327,10 +333,10 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                       onClick={() => {
                         setMissingPicked(opt);
                         if (isCorrect) {
-                          playSuccessTone();
+                          playNoorReactionSound("happy");
                           say(`أحسنت! ${letter.missingChallenge.fullWord}`);
                         } else {
-                          playTryAgainTone();
+                          playNoorReactionSound("incorrect");
                         }
                       }}
                       className={cn(
@@ -548,10 +554,10 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                     onClick={() => {
                       setReadingPicked(idx);
                       if (isCorrect) {
-                        playSuccessTone();
+                        playNoorReactionSound("happy");
                         say(`إجابة صحيحة! ${opt}`);
                       } else {
-                        playTryAgainTone();
+                        playNoorReactionSound("incorrect");
                       }
                     }}
                     className={cn(
@@ -625,8 +631,8 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                             type="button"
                             onClick={() => {
                               setQuizAnswers((prev) => ({ ...prev, [q.id]: oIdx }));
-                              if (right) playSuccessTone();
-                              else playTryAgainTone();
+                              if (right) playNoorReactionSound("happy");
+                              else playNoorReactionSound("incorrect");
                             }}
                             className={cn(
                               "min-h-14 rounded-2xl border-2 px-4 py-2 font-display text-lg font-bold",
@@ -689,7 +695,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
         {prevTab ? (
           <button
             type="button"
-            onClick={() => setActiveTab(prevTab.id)}
+            onClick={() => changeTab(prevTab.id)}
             className={buttonStyles({ variant: "outline", size: "md" })}
           >
             <ArrowRight aria-hidden="true" />
@@ -701,7 +707,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
         {nextTab && (
           <button
             type="button"
-            onClick={() => setActiveTab(nextTab.id)}
+            onClick={() => changeTab(nextTab.id)}
             className={buttonStyles({ variant: "primary", size: "md" })}
           >
             التالي: {nextTab.label}

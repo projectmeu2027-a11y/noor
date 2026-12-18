@@ -88,21 +88,22 @@ describe("Phase 1 UI routes", () => {
     }
   });
 
-  it("renders /noor-preview side-by-side comparison with 3D Noor 16 states without replacing current mascot", async () => {
+  it("renders /noor-preview unified official Noor studio with 16 states, reaction sound button, and voice lab", async () => {
     renderAt("/noor-preview");
 
-    expect(await screen.findByText("معاينة قبل الاستبدال")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "شخصية نور الحالية" })).toBeInTheDocument();
+    expect(await screen.findByText("استوديو الشخصية الرسمية الموحّدة لنور")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "أيقونة نور الرسمية (2D)" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "نور المطوّرة: ترحيب (Greeting)" }),
+      screen.getByRole("heading", { name: "نور الرسمية: ترحيب (Greeting)" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "الصورتان المرجعيتان لشخصية نور" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "اسمع صوت الرياكشن" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "احتفال وتصفيق" }));
     expect(
-      await screen.findByRole("heading", { name: "نور المطوّرة: احتفال وتصفيق (Celebrate)" }),
+      await screen.findByRole("heading", { name: "نور الرسمية: احتفال وتصفيق (Celebrate)" }),
     ).toBeInTheDocument();
   });
 

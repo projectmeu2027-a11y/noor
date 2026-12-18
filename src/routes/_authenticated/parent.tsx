@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { BookOpen, Lightbulb, ListChecks, ShieldCheck, Star, Volume2 } from "lucide-react";
@@ -81,6 +81,9 @@ function ParentDashboard() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [slowDefault, setSlowDefault] = useState(() => getAudioPreferences().slowDefault);
+  const [reactionsEnabled, setReactionsEnabled] = useState(
+    () => getAudioPreferences().reactionsEnabled,
+  );
 
   if (data.status === "forbidden")
     return (
@@ -396,19 +399,38 @@ function ParentDashboard() {
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
           <AudioControlsBar />
-          <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-border bg-secondary/40 px-4 py-2.5 text-sm font-bold text-foreground">
-            <input
-              type="checkbox"
-              checked={slowDefault}
-              onChange={(event) => {
-                const next = event.target.checked;
-                setSlowDefault(next);
-                updateAudioPreferences({ slowDefault: next });
-              }}
-              className="size-5 accent-primary"
-            />
-            تفعيل النطق البطيء افتراضيًا للطفل
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-border bg-secondary/40 px-4 py-2.5 text-sm font-bold text-foreground">
+              <input
+                type="checkbox"
+                checked={slowDefault}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setSlowDefault(next);
+                  updateAudioPreferences({ slowDefault: next });
+                }}
+                className="size-5 accent-primary"
+              />
+              تفعيل النطق البطيء افتراضيًا للطفل
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-border bg-secondary/40 px-4 py-2.5 text-sm font-bold text-foreground">
+              <input
+                type="checkbox"
+                checked={reactionsEnabled}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setReactionsEnabled(next);
+                  updateAudioPreferences({ reactionsEnabled: next });
+                }}
+                className="size-5 accent-primary"
+              />
+              تفعيل أصوات رياكشن نور (١٦ حالة)
+            </label>
+            <Link to="/noor-preview" className={buttonStyles({ variant: "soft", size: "sm" })}>
+              <Volume2 className="size-4" aria-hidden="true" />
+              مختبر صوت نور العربي
+            </Link>
+          </div>
         </div>
 
         <div className="mt-4 flex items-start gap-3 rounded-2xl bg-muted p-4 text-sm text-muted-foreground">

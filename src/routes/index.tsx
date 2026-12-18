@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 
 import heroWorldArt from "@/assets/images/noor_hero_world_1797086128174.jpg";
-import noorWelcomePreview from "@/assets/images/noor_owl_welcome_1797086124720.jpg";
 import { AppShell } from "@/components/noor/AppShell";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
@@ -175,22 +174,20 @@ function Index() {
 
           <Card className="flex flex-col justify-between gap-4 border-2 border-primary/25 bg-gradient-hero">
             <div className="flex items-center gap-4">
-              <img
-                src={noorWelcomePreview}
-                alt="معاينة التصميم المقترح للبومة نور"
-                className="size-24 shrink-0 rounded-3xl border-2 border-card object-cover shadow-soft"
-              />
+              <Mascot className="size-24 shrink-0 drop-shadow-md" />
               <div className="min-w-0">
-                <p className="font-display text-xs font-bold text-primary">مقارنة قبل الاستبدال</p>
-                <h3 className="text-xl font-extrabold text-foreground">معاينة نور الجديدة</h3>
+                <p className="font-display text-xs font-bold text-primary">
+                  الشخصية الرسمية الموحّدة
+                </p>
+                <h3 className="text-xl font-extrabold text-foreground">استوديو نور 3D والأصوات</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  جرّب التعبيرات والحركات وقارنها بالشخصية الحالية قبل الاعتماد.
+                  جرّب الحالات الـ ١٦ وأصوات الرياكشن ومختبر الصوت النسائي العربي.
                 </p>
               </div>
             </div>
             <Link to="/noor-preview" className={buttonStyles({ variant: "gold", size: "md" })}>
               <Eye aria-hidden="true" />
-              افتح شاشة المقارنة والمعاينة
+              افتح استوديو نور والصوت
             </Link>
           </Card>
         </div>

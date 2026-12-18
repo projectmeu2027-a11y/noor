@@ -1,14 +1,33 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, BookOpen, ChevronDown, ChevronUp, Sparkles, Volume2 } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Music,
+  Sparkles,
+  Volume2,
+} from "lucide-react";
 
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
 import { Noor3DCharacter } from "@/components/noor/Noor3DCharacter";
 import { Card, NoticeBanner } from "@/components/noor/ui-bits";
+import { VoiceLabCard } from "@/components/noor/VoiceLabCard";
 import { toArabicDigits } from "@/lib/arabic";
-import { getSpeechState, speakArabic, stopSpeaking, subscribeSpeechState } from "@/lib/audio";
+import {
+  getAudioPreferences,
+  getSpeechState,
+  NOOR_REACTION_LABELS,
+  playNoorReactionSound,
+  speakArabic,
+  stopSpeaking,
+  subscribeAudioPreferences,
+  subscribeSpeechState,
+  updateAudioPreferences,
+} from "@/lib/audio";
 import { getNoorStateSpec, NOOR_STATES, type NoorState } from "@/lib/noor-states";
 
 const OFFICIAL_REF_CLAY =
@@ -19,32 +38,48 @@ export function NoorMascotPreview() {
   const [activeState, setActiveState] = useState<NoorState>("greeting");
   const [dockOpen, setDockOpen] = useState(true);
   const [speaking, setSpeaking] = useState(false);
+  const [reactionsEnabled, setReactionsEnabled] = useState(
+    () => getAudioPreferences().reactionsEnabled,
+  );
 
   useEffect(() => {
     setSpeaking(getSpeechState().speaking);
-    const unsub = subscribeSpeechState((s) => setSpeaking(s.speaking));
+    setReactionsEnabled(getAudioPreferences().reactionsEnabled);
+    const unsubSpeech = subscribeSpeechState((s) => setSpeaking(s.speaking));
+    const unsubPrefs = subscribeAudioPreferences((p) => setReactionsEnabled(p.reactionsEnabled));
     return () => {
-      unsub();
+      unsubSpeech();
+      unsubPrefs();
       stopSpeaking();
     };
   }, []);
 
   const spec = getNoorStateSpec(activeState);
+  const reactionLabel = NOOR_REACTION_LABELS[activeState];
 
   function selectState(next: NoorState) {
     setActiveState(next);
+    playNoorReactionSound(next);
   }
 
   function speakCurrentState() {
     void speakArabic(spec.sampleSpeech, { force: true });
   }
 
+  function toggleReactions() {
+    const next = !reactionsEnabled;
+    setReactionsEnabled(next);
+    updateAudioPreferences({ reactionsEnabled: next });
+  }
+
   return (
     <div className="space-y-8">
-      <NoticeBanner title="معاينة قبل الاستبدال">
-        الشخصية الحالية ما زالت مفعّلة في جميع صفحات المنصة ولم تُستبدل بعد. يمكنك هنا تدوير نموذج نور
-        ثلاثي الأبعاد وتجربة الحالات الـ {toArabicDigits(NOOR_STATES.length)} كاملة مع مزامنة
-        المنقار والصوت العربي، ثم مقارنتها بالصورتين المرجعيتين قبل الموافقة على الاستبدال.
+      <NoticeBanner title="استوديو الشخصية الرسمية الموحّدة لنور">
+        تم توحيد جميع صفحات المنصة على هوية البومة البنفسجية والبيضاء الرسمية نفسها (مكوّن{" "}
+        <code dir="ltr">Mascot</code> الخفيف للواجهات والأيقونة، ومكوّن{" "}
+        <code dir="ltr">Noor3DCharacter</code> التفاعلي هنا وفي الألعاب)، وحُذفت الصور الأربع
+        المكررة/المتعارضة. يمكنك تجربة الحالات الـ {toArabicDigits(NOOR_STATES.length)} مع أصوات
+        الرياكشن ومختبر الصوت العربي.
       </NoticeBanner>
 
       {/* Main Live 3D Stage with Collapsible Bottom Dock */}
@@ -52,14 +87,25 @@ export function NoorMascotPreview() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/45 px-5 py-3">
           <div>
             <p className="font-display text-xs font-bold text-primary">
-              نموذج 3D تفاعلي حقيقي (Three.js PBR) — اسحب للتدوير ٣٦٠°
+              نموذج 3D برمجي تفاعلي (Three.js PBR — ليس ملف GLB) · اسحب للتدوير ٣٦٠°
             </p>
             <h2 className="text-xl font-extrabold text-foreground">
-              نور المطوّرة: {spec.label} ({spec.english})
+              نور الرسمية: {spec.label} ({spec.english})
             </h2>
+            <p className="mt-0.5 text-xs font-bold text-muted-foreground">
+              صوت الرياكشن: {reactionLabel}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => playNoorReactionSound(activeState, true)}
+              className={buttonStyles({ variant: "gold", size: "sm" })}
+            >
+              <Music aria-hidden="true" />
+              اسمع صوت الرياكشن
+            </button>
             <button
               type="button"
               onClick={speakCurrentState}
@@ -108,9 +154,23 @@ export function NoorMascotPreview() {
         {dockOpen && (
           <div className="space-y-4 border-t border-border bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="font-display text-sm font-bold text-foreground">
-                جرّب جميع حالات نور ({toArabicDigits(NOOR_STATES.length)} حالة):
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="font-display text-sm font-bold text-foreground">
+                  جرّب جميع حالات نور ({toArabicDigits(NOOR_STATES.length)} حالة):
+                </p>
+                <button
+                  type="button"
+                  aria-pressed={reactionsEnabled}
+                  onClick={toggleReactions}
+                  className={buttonStyles({
+                    variant: reactionsEnabled ? "soft" : "outline",
+                    size: "sm",
+                  })}
+                >
+                  <Music className="size-4" aria-hidden="true" />
+                  {reactionsEnabled ? "أصوات الرياكشن: مفعّلة" : "أصوات الرياكشن: متوقفة"}
+                </button>
+              </div>
               <AudioControlsBar replayText={spec.sampleSpeech} compact />
             </div>
 
@@ -134,12 +194,19 @@ export function NoorMascotPreview() {
         )}
       </Card>
 
-      {/* Side-by-Side Comparison: Current Mascot vs. Official Reference Sheets */}
+      {/* Arabic Female Voice Lab & Audition of the 5 Sentences */}
+      <VoiceLabCard />
+
+      {/* Unified Identity Check: Lightweight 2D Icon + Official Reference Sheets */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="flex flex-col items-center justify-between gap-5 text-center">
           <div>
-            <p className="font-display text-sm font-bold text-muted-foreground">المفعّلة حاليًا</p>
-            <h2 className="mt-1 text-2xl font-extrabold text-foreground">شخصية نور الحالية</h2>
+            <p className="font-display text-sm font-bold text-muted-foreground">
+              النسخة الخفيفة للهاتف والترويسة
+            </p>
+            <h2 className="mt-1 text-2xl font-extrabold text-foreground">
+              أيقونة نور الرسمية (2D)
+            </h2>
           </div>
 
           <div className="flex min-h-60 w-full items-center justify-center rounded-3xl bg-secondary/60 p-6">
@@ -147,8 +214,9 @@ export function NoorMascotPreview() {
           </div>
 
           <p className="text-sm text-muted-foreground">
-            تظهر حاليًا من ملف الأيقونة الأساسي وتُستخدم في الترويسة وصفحات الدروس والرحلة حتى موافقتك
-            على الاستبدال.
+            نفس الهوية الرسمية للبومة البنفسجية والبيضاء (قبعة التخرج، الشرابة الذهبية، النظارات
+            البنفسجية، الوشاح، والمنقار والأرجل الصفراء) تُعرض عبر <code dir="ltr">Mascot</code>{" "}
+            كبديل سريع وخفيف عند عدم تفعيل العرض ثلاثي الأبعاد.
           </p>
         </Card>
 
@@ -193,10 +261,10 @@ export function NoorMascotPreview() {
               ملاحظة تقنية صادقة حول نموذج 3D
             </h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              النموذج أعلاه مُنشأ برمجيًا بالكامل بـ Three.js (مجاني، سريع التحميل، يدعم الـ 16 حالة
-              ومزامنة المنقار مع الصوت، وصفر أخطاء 404). إذا رغبت لاحقًا بنموذج منحوت عالي التفصيل
-              بصيغة GLB مطابقة حرفيًا للرسم الكرتوني، يمكن إنتاجه في Blender (مجاني) أو عبر أدوات
-              توليد 3D مثل Meshy/Tripo (تحتاج حسابًا مدفوعًا) ثم استيراده إلى هذا المشهد نفسه.
+              النموذج أعلاه مُنشأ برمجيًا بالكامل بـ Three.js من أشكال هندسية ومواد PBR (مجاني، سريع
+              التحميل، يدعم الـ 16 حالة والرمش والتنفس وتحريك الأجنحة ومزامنة المنقار مع الصوت، ولا
+              يدّعي وجود ملف GLB أو Rig خارجي). إذا رغبت لاحقًا بنموذج منحوت عالي التفصيل بصيغة GLB،
+              يمكن إنتاجه في Blender أو بأداة توليد 3D مدفوعة ثم استيراده إلى هذا المشهد نفسه.
             </p>
           </div>
           <Link to="/letters" className={buttonStyles({ size: "md" })}>

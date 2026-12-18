@@ -2,8 +2,17 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
+import { VoiceLabCard } from "@/components/noor/VoiceLabCard";
 import { VoiceRecorderPanel } from "@/components/noor/VoiceRecorderPanel";
-import { getAudioPreferences, speakArabic, updateAudioPreferences } from "@/lib/audio";
+import {
+  getAudioPreferences,
+  listArabicVoices,
+  NOOR_REACTION_LABELS,
+  playNoorReactionSound,
+  speakArabic,
+  updateAudioPreferences,
+  VOICE_TEST_SENTENCES,
+} from "@/lib/audio";
 import { NOOR_STATES } from "@/lib/noor-states";
 import { renderAt } from "./render-at";
 
@@ -128,5 +137,30 @@ describe("Phase 3 3D Noor 16 states and persistent audio controls", () => {
     const muteBtn = screen.getByRole("button", { name: "كتم الصوت" });
     fireEvent.click(muteBtn);
     expect(getAudioPreferences().muted).toBe(true);
+  });
+
+  it("defines reaction sound labels for all 16 Noor states and persists reactionsEnabled", () => {
+    expect(Object.keys(NOOR_REACTION_LABELS)).toHaveLength(16);
+    for (const state of NOOR_STATES) {
+      expect(NOOR_REACTION_LABELS[state.id]).toBeTruthy();
+      expect(() => playNoorReactionSound(state.id)).not.toThrow();
+    }
+    updateAudioPreferences({ reactionsEnabled: false });
+    expect(getAudioPreferences().reactionsEnabled).toBe(false);
+    expect(() => playNoorReactionSound("celebrate")).not.toThrow();
+    updateAudioPreferences({ reactionsEnabled: true });
+    expect(Array.isArray(listArabicVoices())).toBe(true);
+  });
+
+  it("renders VoiceLabCard with all 5 requested Arabic audition sentences and comparison table", () => {
+    expect(VOICE_TEST_SENTENCES).toHaveLength(5);
+    render(<VoiceLabCard />);
+
+    for (const sentence of VOICE_TEST_SENTENCES) {
+      expect(screen.getByText(new RegExp(sentence.slice(0, 14)))).toBeInTheDocument();
+    }
+    expect(screen.getByText(/Web Speech \(الحالي\)/)).toBeInTheDocument();
+    expect(screen.getByText(/تسجيلات بشرية أصلية/)).toBeInTheDocument();
+    expect(screen.getByText(/Neural TTS خارجي/)).toBeInTheDocument();
   });
 });
