@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   PenLine,
+  Play,
   RotateCcw,
   Trash2,
   Undo2,
@@ -64,6 +65,8 @@ export function LetterWritingCanvas({ letter }: { letter: ArabicLetterData }) {
   const [penWidth, setPenWidth] = useState<number>(PEN_SIZES[1].value);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [attemptMarked, setAttemptMarked] = useState(false);
+  const [demoProgress, setDemoProgress] = useState<number | null>(null);
+  const demoRafRef = useRef<number | null>(null);
 
   const displayText =
     targetShape === "word" ? letter.exampleWord.plainWord : letter.forms[targetShape];
@@ -173,9 +176,36 @@ export function LetterWritingCanvas({ letter }: { letter: ArabicLetterData }) {
         ctx.stroke();
       }
 
+      // Animated RTL writing direction demonstration marker
+      if (demoProgress !== null) {
+        const span = targetShape === "word" ? 290 : 170;
+        const startX = LOGICAL_WIDTH / 2 + span / 2;
+        const endX = LOGICAL_WIDTH / 2 - span / 2;
+        const guideX = startX + (endX - startX) * demoProgress;
+        const guideY = 148 + Math.sin(demoProgress * Math.PI * 2) * 18;
+        ctx.save();
+        ctx.strokeStyle = "#F59E0B";
+        ctx.lineWidth = 5;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(startX, 148);
+        ctx.lineTo(guideX, guideY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#F59E0B";
+        ctx.beginPath();
+        ctx.arc(guideX, guideY, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.arc(guideX, guideY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.restore();
     },
-    [displayText, mode, peekGuide, targetShape],
+    [demoProgress, displayText, mode, peekGuide, targetShape],
   );
 
   useEffect(() => {
@@ -187,7 +217,39 @@ export function LetterWritingCanvas({ letter }: { letter: ArabicLetterData }) {
     setStrokes([]);
     setAttemptMarked(false);
     setPeekGuide(false);
+    setDemoProgress(null);
+    if (demoRafRef.current !== null) {
+      window.cancelAnimationFrame(demoRafRef.current);
+      demoRafRef.current = null;
+    }
   }, [letter.id, targetShape, mode]);
+
+  useEffect(() => {
+    return () => {
+      if (demoRafRef.current !== null) {
+        window.cancelAnimationFrame(demoRafRef.current);
+      }
+    };
+  }, []);
+
+  function runDirectionDemo() {
+    if (demoRafRef.current !== null) {
+      window.cancelAnimationFrame(demoRafRef.current);
+    }
+    const startTime = performance.now();
+    const duration = 2200;
+    const step = (now: number) => {
+      const ratio = Math.min(1, (now - startTime) / duration);
+      setDemoProgress(ratio);
+      if (ratio < 1) {
+        demoRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        demoRafRef.current = null;
+        window.setTimeout(() => setDemoProgress(null), 500);
+      }
+    };
+    demoRafRef.current = window.requestAnimationFrame(step);
+  }
 
   function getLogicalPoint(event: ReactPointerEvent<HTMLCanvasElement>): Point {
     const canvas = canvasRef.current;
@@ -326,17 +388,27 @@ export function LetterWritingCanvas({ letter }: { letter: ArabicLetterData }) {
           <ArrowLeft className="size-4 text-primary" aria-hidden="true" />
           إرشاد الاتجاه: {letter.forms.visualTip}
         </span>
-        {mode === "free" && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            aria-pressed={peekGuide}
-            onClick={() => setPeekGuide((v) => !v)}
-            className={buttonStyles({ variant: "outline", size: "sm" })}
+            onClick={runDirectionDemo}
+            className={buttonStyles({ variant: "soft", size: "sm" })}
           >
-            {peekGuide ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            {peekGuide ? "إخفاء التلميح" : "تلميح خفيف"}
+            <Play className="size-4" aria-hidden="true" />
+            شاهد اتجاه الكتابة
           </button>
-        )}
+          {mode === "free" && (
+            <button
+              type="button"
+              aria-pressed={peekGuide}
+              onClick={() => setPeekGuide((v) => !v)}
+              className={buttonStyles({ variant: "outline", size: "sm" })}
+            >
+              {peekGuide ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              {peekGuide ? "إخفاء التلميح" : "تلميح خفيف"}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Canvas wrapper */}

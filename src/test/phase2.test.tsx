@@ -1,8 +1,10 @@
-import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { VoiceRecorderPanel } from "@/components/noor/VoiceRecorderPanel";
-import { render } from "@testing-library/react";
+import { getAudioPreferences, speakArabic, updateAudioPreferences } from "@/lib/audio";
+import { NOOR_STATES } from "@/lib/noor-states";
 import { renderAt } from "./render-at";
 
 describe("Phase 2 learning flow: writing canvas and voice recorder", () => {
@@ -16,6 +18,7 @@ describe("Phase 2 learning flow: writing canvas and voice recorder", () => {
     fireEvent.click(screen.getByRole("tab", { name: "٤. الكتابة التفاعلية" }));
 
     expect(await screen.findByLabelText("لوحة كتابة حرف الباء (منفصل)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "شاهد اتجاه الكتابة" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "١. تتبّع الحرف" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -79,5 +82,51 @@ describe("Phase 2 academic honesty on /assistant", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("الحالي: مساعد قواعد محلي (مجاني)")).toBeInTheDocument();
     expect(screen.getByText("خيار مستقبلي: نموذج ذكاء اصطناعي (LLM)")).toBeInTheDocument();
+  });
+});
+
+describe("Phase 3 3D Noor 16 states and persistent audio controls", () => {
+  beforeEach(() => {
+    updateAudioPreferences({ volume: 0.9, muted: false, slowDefault: false });
+  });
+
+  it("defines all 16 unique official Noor character states", () => {
+    const expectedIds = [
+      "idle",
+      "greeting",
+      "happy",
+      "thinking",
+      "excited",
+      "surprised",
+      "encouraging",
+      "incorrect",
+      "hint",
+      "celebrate",
+      "reading",
+      "listening",
+      "speaking",
+      "teaching",
+      "writing",
+      "goodbye",
+    ];
+    expect(NOOR_STATES).toHaveLength(16);
+    expect(NOOR_STATES.map((s) => s.id)).toEqual(expectedIds);
+    for (const s of NOOR_STATES) {
+      expect(s.label).toBeTruthy();
+      expect(s.sampleSpeech).toBeTruthy();
+    }
+  });
+
+  it("respects mute and persists volume preferences in AudioControlsBar", async () => {
+    updateAudioPreferences({ muted: true });
+    const mutedResult = await speakArabic("أهلًا يا صديقي");
+    expect(mutedResult.used).toBe("muted");
+    expect(mutedResult.played).toBe(false);
+
+    updateAudioPreferences({ muted: false, volume: 0.65 });
+    render(<AudioControlsBar replayText="مرحبا" />);
+    const muteBtn = screen.getByRole("button", { name: "كتم الصوت" });
+    fireEvent.click(muteBtn);
+    expect(getAudioPreferences().muted).toBe(true);
   });
 });

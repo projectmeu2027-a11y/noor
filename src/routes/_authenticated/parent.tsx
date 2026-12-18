@@ -2,13 +2,15 @@ import { useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { BookOpen, Lightbulb, ListChecks, Star } from "lucide-react";
+import { BookOpen, Lightbulb, ListChecks, ShieldCheck, Star, Volume2 } from "lucide-react";
 
 import { AppShell } from "@/components/noor/AppShell";
 import { AccessDenied } from "@/components/noor/AccessDenied";
+import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Card, NoticeBanner, PageHeader, ProgressBar, StatCard } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
+import { getAudioPreferences, updateAudioPreferences } from "@/lib/audio";
 import { parentDashboardQueryOptions } from "@/lib/dashboard-queries";
 import { createChildAccount, resetChildPassword, type ParentChildView } from "@/lib/noor.functions";
 import { pageMeta } from "@/lib/seo";
@@ -78,6 +80,7 @@ function ParentDashboard() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [slowDefault, setSlowDefault] = useState(() => getAudioPreferences().slowDefault);
 
   if (data.status === "forbidden")
     return (
@@ -381,6 +384,41 @@ function ParentDashboard() {
           </Card>
         </>
       )}
+
+      <Card className="mt-8">
+        <h2 className="flex items-center gap-2 text-2xl font-extrabold text-foreground">
+          <Volume2 className="size-6 text-primary" aria-hidden="true" />
+          إعدادات الصوت والخصوصية
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          تُحفظ تفضيلات الصوت محليًا على هذا الجهاز دون إرسال أي بيانات إلى خوادم خارجية.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <AudioControlsBar />
+          <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-border bg-secondary/40 px-4 py-2.5 text-sm font-bold text-foreground">
+            <input
+              type="checkbox"
+              checked={slowDefault}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setSlowDefault(next);
+                updateAudioPreferences({ slowDefault: next });
+              }}
+              className="size-5 accent-primary"
+            />
+            تفعيل النطق البطيء افتراضيًا للطفل
+          </label>
+        </div>
+
+        <div className="mt-4 flex items-start gap-3 rounded-2xl bg-muted p-4 text-sm text-muted-foreground">
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+          <p>
+            حماية الخصوصية: تسجيلات صوت الطفل داخل التدريب تبقى في ذاكرة المتصفح المؤقتة فقط ولا
+            تُرفع لأي خادم، والمساعدة نور تعمل بمحرك قواعد محلي لا يرسل رسائل الطفل لطرف ثالث.
+          </p>
+        </div>
+      </Card>
     </AppShell>
   );
 }

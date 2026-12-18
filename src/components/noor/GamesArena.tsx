@@ -19,10 +19,13 @@ import {
 } from "lucide-react";
 
 import gameWorldArt from "@/assets/images/noor_game_world_1797086126863.jpg";
+import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LetterIllustration } from "@/components/noor/LetterIllustration";
+import { Noor3DCharacter } from "@/components/noor/Noor3DCharacter";
 import { Card, NoticeBanner, ProgressBar } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
+import { getNoorStateSpec, type NoorState } from "@/lib/noor-states";
 import {
   ARABIC_LETTERS,
   findArabicLetter,
@@ -313,6 +316,9 @@ export function GamesArena({
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ correct: boolean; message: string } | null>(null);
   const [slowSpeech, setSlowSpeech] = useState(false);
+  const [noorState, setNoorState] = useState<NoorState>("idle");
+  const [wrongStreak, setWrongStreak] = useState(0);
+  const [show3DCompanion, setShow3DCompanion] = useState(false);
 
   // Sequence state for games 3 & 7
   const [placedTokens, setPlacedTokens] = useState<{ uid: string; token: string }[]>([]);
@@ -342,6 +348,8 @@ export function GamesArena({
     setSelectedChoiceId(null);
     setFeedback(null);
     setPlacedTokens([]);
+    setWrongStreak(0);
+    setNoorState("greeting");
     startedAtRef.current = Date.now();
     const first = round[0];
     if (first) {
@@ -354,6 +362,7 @@ export function GamesArena({
     setActiveGame(null);
     setRoundFinished(false);
     setFeedback(null);
+    setNoorState("goodbye");
   }
 
   const currentQuestion = questions[currentIndex];
@@ -370,6 +379,7 @@ export function GamesArena({
     });
     setAttempts((prev) => [saved, ...prev]);
     setRoundFinished(true);
+    setNoorState("celebrate");
     playCelebrateTone();
   }
 
@@ -378,12 +388,23 @@ export function GamesArena({
     setSelectedChoiceId(choiceId);
     if (isCorrect) {
       setScore((s) => s + 1);
+      setWrongStreak(0);
+      setNoorState(score + 1 >= 3 ? "excited" : "happy");
       playSuccessTone();
       setFeedback({ correct: true, message: `أحسنت! ${currentQuestion.explanation}` });
       void speakArabic(`أحسنت! ${currentQuestion.explanation}`, { rate: slowSpeech ? 0.7 : 0.9 });
     } else {
+      const nextStreak = wrongStreak + 1;
+      setWrongStreak(nextStreak);
+      setNoorState(nextStreak >= 2 ? "hint" : "incorrect");
       playTryAgainTone();
-      setFeedback({ correct: false, message: `محاولة جميلة! ${currentQuestion.explanation}` });
+      setFeedback({
+        correct: false,
+        message:
+          nextStreak >= 2
+            ? `تلميح من نور: ${currentQuestion.explanation}`
+            : `محاولة جميلة! ${currentQuestion.explanation}`,
+      });
       void speakArabic(currentQuestion.explanation, { rate: slowSpeech ? 0.7 : 0.9 });
     }
   }
@@ -393,6 +414,7 @@ export function GamesArena({
     if (placedTokens.some((p) => p.uid === item.uid)) return;
     if (placedTokens.length >= currentQuestion.sequenceTarget.length) return;
     setPlacedTokens((prev) => [...prev, item]);
+    setNoorState("thinking");
   }
 
   function removeTokenFromSequence(uid: string) {
@@ -408,14 +430,25 @@ export function GamesArena({
       actual.length === expected.length && expected.every((tok, idx) => actual[idx] === tok);
     if (isCorrect) {
       setScore((s) => s + 1);
+      setWrongStreak(0);
+      setNoorState(score + 1 >= 3 ? "excited" : "happy");
       playSuccessTone();
       setFeedback({ correct: true, message: `ممتاز! ${currentQuestion.explanation}` });
       void speakArabic(`ممتاز! ${currentQuestion.displayWord ?? ""}`, {
         rate: slowSpeech ? 0.7 : 0.9,
       });
     } else {
+      const nextStreak = wrongStreak + 1;
+      setWrongStreak(nextStreak);
+      setNoorState(nextStreak >= 2 ? "hint" : "incorrect");
       playTryAgainTone();
-      setFeedback({ correct: false, message: `لنتعلّم معًا: ${currentQuestion.explanation}` });
+      setFeedback({
+        correct: false,
+        message:
+          nextStreak >= 2
+            ? `تلميح من نور: ${currentQuestion.explanation}`
+            : `لنتعلّم معًا: ${currentQuestion.explanation}`,
+      });
       void speakArabic(currentQuestion.explanation, { rate: slowSpeech ? 0.7 : 0.9 });
     }
   }
@@ -431,6 +464,7 @@ export function GamesArena({
     setSelectedChoiceId(null);
     setFeedback(null);
     setPlacedTokens([]);
+    setNoorState("encouraging");
     const nextQ = questions[nextIdx];
     if (nextQ) {
       void speakArabic(nextQ.speakText, { rate: slowSpeech ? 0.65 : 0.85 });
@@ -689,6 +723,29 @@ export function GamesArena({
               label="تقدّم الجولة"
             />
           </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary/35 px-4 py-2.5">
+            <p className="font-display text-sm font-bold text-primary">
+              تفاعل نور: {getNoorStateSpec(noorState).label}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={show3DCompanion}
+                onClick={() => setShow3DCompanion((v) => !v)}
+                className={buttonStyles({ variant: show3DCompanion ? "gold" : "soft", size: "sm" })}
+              >
+                {show3DCompanion ? "إخفاء نور 3D" : "إظهار نور 3D التفاعلية"}
+              </button>
+              <AudioControlsBar compact />
+            </div>
+          </div>
+
+          {show3DCompanion && (
+            <div className="mt-4">
+              <Noor3DCharacter state={noorState} heightClassName="h-56" interactive={false} />
+            </div>
+          )}
 
           <div className="mt-6 space-y-6">
             {currentQuestion.readingPassage && (

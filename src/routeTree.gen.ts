@@ -16,7 +16,9 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as GamesRouteImport } from './routes/games'
 import { Route as JourneyRouteImport } from './routes/journey'
+import { Route as LettersRouteImport } from './routes/letters'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as NoorPreviewRouteImport } from './routes/noor-preview'
 import { Route as QuizzesRouteImport } from './routes/quizzes'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -60,9 +62,19 @@ const JourneyRoute = JourneyRouteImport.update({
   path: '/journey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LettersRoute = LettersRouteImport.update({
+  id: '/letters',
+  path: '/letters',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NoorPreviewRoute = NoorPreviewRouteImport.update({
+  id: '/noor-preview',
+  path: '/noor-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QuizzesRoute = QuizzesRouteImport.update({
@@ -113,7 +125,9 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/games': typeof GamesRoute
   '/journey': typeof JourneyRoute
+  '/letters': typeof LettersRoute
   '/login': typeof LoginRoute
+  '/noor-preview': typeof NoorPreviewRoute
   '/quizzes': typeof QuizzesRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -130,7 +144,9 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/games': typeof GamesRoute
   '/journey': typeof JourneyRoute
+  '/letters': typeof LettersRoute
   '/login': typeof LoginRoute
+  '/noor-preview': typeof NoorPreviewRoute
   '/quizzes': typeof QuizzesRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -149,7 +165,9 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/games': typeof GamesRoute
   '/journey': typeof JourneyRoute
+  '/letters': typeof LettersRoute
   '/login': typeof LoginRoute
+  '/noor-preview': typeof NoorPreviewRoute
   '/quizzes': typeof QuizzesRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -168,7 +186,9 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/games'
     | '/journey'
+    | '/letters'
     | '/login'
+    | '/noor-preview'
     | '/quizzes'
     | '/register'
     | '/reset-password'
@@ -185,7 +205,9 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/games'
     | '/journey'
+    | '/letters'
     | '/login'
+    | '/noor-preview'
     | '/quizzes'
     | '/register'
     | '/reset-password'
@@ -203,7 +225,9 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/games'
     | '/journey'
+    | '/letters'
     | '/login'
+    | '/noor-preview'
     | '/quizzes'
     | '/register'
     | '/reset-password'
@@ -222,7 +246,9 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   GamesRoute: typeof GamesRoute
   JourneyRoute: typeof JourneyRoute
+  LettersRoute: typeof LettersRoute
   LoginRoute: typeof LoginRoute
+  NoorPreviewRoute: typeof NoorPreviewRoute
   QuizzesRoute: typeof QuizzesRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -281,11 +307,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JourneyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/letters': {
+      id: '/letters'
+      path: '/letters'
+      fullPath: '/letters'
+      preLoaderRoute: typeof LettersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/noor-preview': {
+      id: '/noor-preview'
+      path: '/noor-preview'
+      fullPath: '/noor-preview'
+      preLoaderRoute: typeof NoorPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/quizzes': {
@@ -370,7 +410,9 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   GamesRoute: GamesRoute,
   JourneyRoute: JourneyRoute,
+  LettersRoute: LettersRoute,
   LoginRoute: LoginRoute,
+  NoorPreviewRoute: NoorPreviewRoute,
   QuizzesRoute: QuizzesRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,

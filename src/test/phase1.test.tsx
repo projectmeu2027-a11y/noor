@@ -88,13 +88,21 @@ describe("Phase 1 UI routes", () => {
     }
   });
 
-  it("renders /noor-preview side-by-side comparison without replacing current mascot", async () => {
+  it("renders /noor-preview side-by-side comparison with 3D Noor 16 states without replacing current mascot", async () => {
     renderAt("/noor-preview");
 
     expect(await screen.findByText("معاينة قبل الاستبدال")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "شخصية نور الحالية" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "نور المطوّرة بتعبيرات وحركات" }),
+      screen.getByRole("heading", { name: "نور المطوّرة: ترحيب (Greeting)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "الصورتان المرجعيتان لشخصية نور" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "احتفال وتصفيق" }));
+    expect(
+      await screen.findByRole("heading", { name: "نور المطوّرة: احتفال وتصفيق (Celebrate)" }),
     ).toBeInTheDocument();
   });
 
