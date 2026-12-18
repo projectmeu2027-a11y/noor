@@ -1,52 +1,53 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Layers, Puzzle, Shapes, Target } from "lucide-react";
 
 import { AppShell } from "@/components/noor/AppShell";
-import { buttonStyles } from "@/components/noor/button-styles";
+import { GamesArena } from "@/components/noor/GamesArena";
 import { Mascot } from "@/components/noor/Mascot";
-import { Card, NoticeBanner, PageHeader } from "@/components/noor/ui-bits";
-import { games } from "@/lib/placeholder-data";
+import { PageHeader } from "@/components/noor/ui-bits";
+import type { GameType } from "@/lib/game-attempts";
 import { pageMeta } from "@/lib/seo";
-import { cn } from "@/lib/utils";
+
+const VALID_GAMES: readonly GameType[] = [
+  "letter_picture",
+  "listen_pick_letter",
+  "drag_order_word",
+  "missing_letter",
+  "similar_letters",
+  "word_picture",
+  "build_syllables",
+  "read_comprehension",
+];
 
 export const Route = createFileRoute("/games")({
-  head: () => ({ meta: pageMeta("الألعاب التعليمية", "ألعاب تعليمية تساعد الطفل على التدرّب على القراءة في منصة نور.") }),
+  validateSearch: (search: Record<string, unknown>): { game?: GameType; letter?: string } => {
+    const rawGame = typeof search["game"] === "string" ? (search["game"] as GameType) : undefined;
+    const rawLetter = typeof search["letter"] === "string" ? search["letter"] : undefined;
+    const out: { game?: GameType; letter?: string } = {};
+    if (rawGame && VALID_GAMES.includes(rawGame)) out.game = rawGame;
+    if (rawLetter) out.letter = rawLetter;
+    return out;
+  },
+  head: () => ({
+    meta: pageMeta(
+      "الألعاب التعليمية",
+      "٨ ألعاب تعليمية تفاعلية لتعلّم الحروف والمقاطع والقراءة في منصة نور.",
+    ),
+  }),
   component: GamesPage,
 });
 
-const icons = { puzzle: Puzzle, shapes: Shapes, target: Target, layers: Layers };
-
 function GamesPage() {
+  const search = Route.useSearch();
+
   return (
     <AppShell>
       <PageHeader
         title="الألعاب التعليمية"
-        subtitle="العب وتعلّم مع نور!"
+        subtitle="العب وتدرّب مع نور عبر ٨ ألعاب تفاعلية بالصوت والصورة!"
+        badge={false}
         aside={<Mascot priority className="w-24 sm:w-32" />}
       />
-      <NoticeBanner title="الألعاب قيد الإعداد">
-        هذه بطاقات تعرض شكل صفحة الألعاب فقط، وستُضاف الألعاب نفسها لاحقًا.
-      </NoticeBanner>
-
-      <div className="mt-8 grid gap-5 sm:grid-cols-2">
-        {games.map((game) => {
-          const Icon = icons[game.icon];
-          return (
-            <Card key={game.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-5">
-              <span className="flex size-20 items-center justify-center rounded-3xl bg-gradient-gold text-gold-foreground">
-                <Icon className="size-10" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-2xl font-bold text-foreground">{game.title}</h2>
-                <p className="mt-1 text-muted-foreground">{game.description}</p>
-                <button type="button" disabled className={cn(buttonStyles({ size: "sm" }), "mt-3")}>
-                  قريبًا
-                </button>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+      <GamesArena initialGame={search.game} initialLetter={search.letter} />
     </AppShell>
   );
 }

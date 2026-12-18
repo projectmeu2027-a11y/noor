@@ -130,9 +130,11 @@
     oklch(0.96 0.06 90) 100%
   );
   --shadow-soft: 0 12px 32px -14px color-mix(in oklab, var(--primary) 35%, transparent);
-  --shadow-pop: 0 5px 0 0 var(--primary-deep),
+  --shadow-pop:
+    0 5px 0 0 var(--primary-deep),
     0 14px 24px -10px color-mix(in oklab, var(--primary) 55%, transparent);
-  --shadow-pop-gold: 0 5px 0 0 oklch(0.68 0.13 75),
+  --shadow-pop-gold:
+    0 5px 0 0 oklch(0.68 0.13 75),
     0 14px 24px -10px color-mix(in oklab, var(--gold) 70%, transparent);
 }
 
@@ -255,5 +257,62 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes noor-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  45% {
+    transform: translateY(-10px) scale(1.03);
+  }
+}
+
+@keyframes noor-nod {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes noor-wave {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-6px) rotate(-3deg);
+  }
+  65% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+@utility animate-noor-bounce {
+  animation: noor-bounce 1.8s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-noor-nod {
+  animation: noor-nod 2.4s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-noor-wave {
+  animation: noor-wave 2.6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }
