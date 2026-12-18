@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BookOpen,
+  Box,
   ChevronDown,
   ChevronUp,
   Music,
@@ -37,6 +38,7 @@ const OFFICIAL_REF_SHEET = "/assets/aistudio/WhatsApp_Image_2026-12-05_at_9.02.5
 export function NoorMascotPreview() {
   const [activeState, setActiveState] = useState<NoorState>("greeting");
   const [dockOpen, setDockOpen] = useState(true);
+  const [showProcedural3D, setShowProcedural3D] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [reactionsEnabled, setReactionsEnabled] = useState(
     () => getAudioPreferences().reactionsEnabled,
@@ -75,19 +77,19 @@ export function NoorMascotPreview() {
   return (
     <div className="space-y-8">
       <NoticeBanner title="استوديو الشخصية الرسمية الموحّدة لنور">
-        تم توحيد جميع صفحات المنصة على هوية البومة البنفسجية والبيضاء الرسمية نفسها (مكوّن{" "}
-        <code dir="ltr">Mascot</code> الخفيف للواجهات والأيقونة، ومكوّن{" "}
-        <code dir="ltr">Noor3DCharacter</code> التفاعلي هنا وفي الألعاب)، وحُذفت الصور الأربع
-        المكررة/المتعارضة. يمكنك تجربة الحالات الـ {toArabicDigits(NOOR_STATES.length)} مع أصوات
-        الرياكشن ومختبر الصوت العربي.
+        هذه هي <strong>شخصية نور الرسمية المعتمدة</strong> مستخرجة مباشرةً من صورك المرجعية (النسخة
+        ثلاثية الأبعاد والرسوم التوضيحية للوضعيات الـ {toArabicDigits(NOOR_STATES.length)}) ومفعّلة
+        الآن في الترويسة والصفحة الرئيسية والألعاب، مع أصوات الرياكشن ومحرك الصوت النسائي العربي
+        الطبيعي.
       </NoticeBanner>
 
-      {/* Main Live 3D Stage with Collapsible Bottom Dock */}
+      {/* Main Live Stage featuring the exact attached Noor character */}
       <Card className="overflow-hidden border-2 border-primary/25 p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/45 px-5 py-3">
           <div>
             <p className="font-display text-xs font-bold text-primary">
-              نموذج 3D برمجي تفاعلي (Three.js PBR — ليس ملف GLB) · اسحب للتدوير ٣٦٠°
+              الشخصية الرسمية المطابقة تمامًا للصور المرفقة — {toArabicDigits(NOOR_STATES.length)}{" "}
+              حالة تفاعلية
             </p>
             <h2 className="text-xl font-extrabold text-foreground">
               نور الرسمية: {spec.label} ({spec.english})
@@ -116,6 +118,15 @@ export function NoorMascotPreview() {
             </button>
             <button
               type="button"
+              aria-pressed={showProcedural3D}
+              onClick={() => setShowProcedural3D((v) => !v)}
+              className={buttonStyles({ variant: "outline", size: "sm" })}
+            >
+              <Box className="size-4" aria-hidden="true" />
+              {showProcedural3D ? "العودة للشخصية الرسمية" : "عرض تخطيطي 3D إضافي"}
+            </button>
+            <button
+              type="button"
               onClick={() => setDockOpen((v) => !v)}
               aria-expanded={dockOpen}
               className={buttonStyles({ variant: "outline", size: "sm" })}
@@ -135,14 +146,38 @@ export function NoorMascotPreview() {
           </div>
         </div>
 
-        {/* Unobstructed 3D Viewport */}
-        <div className="bg-secondary/20 p-4 sm:p-6">
-          <Noor3DCharacter
-            state={activeState}
-            speaking={speaking}
-            heightClassName="h-[25rem] sm:h-[30rem]"
-          />
-          <p className="mt-3 text-center font-display text-base font-bold text-foreground">
+        {/* Unobstructed Official Character Stage */}
+        <div className="bg-gradient-hero p-6 sm:p-10">
+          {showProcedural3D ? (
+            <Noor3DCharacter
+              state={activeState}
+              speaking={speaking}
+              heightClassName="h-[24rem] sm:h-[28rem]"
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-5">
+              <div className="relative flex items-center justify-center">
+                <div
+                  className="absolute -inset-4 rounded-full bg-card/70 blur-xl"
+                  aria-hidden="true"
+                />
+                <Mascot
+                  priority
+                  state={activeState}
+                  speaking={speaking}
+                  className="relative w-64 border-4 border-card sm:w-80"
+                />
+              </div>
+              {speaking && (
+                <p className="inline-flex items-center gap-2 rounded-full bg-gold px-4 py-1.5 font-display text-sm font-black text-gold-foreground shadow-soft">
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  نور تتحدّث إليك الآن…
+                </p>
+              )}
+            </div>
+          )}
+
+          <p className="mt-5 text-center font-display text-lg font-extrabold text-foreground">
             «{spec.sampleSpeech}»
           </p>
           <p className="mt-1 text-center text-sm text-muted-foreground">
@@ -197,32 +232,33 @@ export function NoorMascotPreview() {
       {/* Arabic Female Voice Lab & Audition of the 5 Sentences */}
       <VoiceLabCard />
 
-      {/* Unified Identity Check: Lightweight 2D Icon + Official Reference Sheets */}
+      {/* Reference Sheets Confirmation */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="flex flex-col items-center justify-between gap-5 text-center">
           <div>
             <p className="font-display text-sm font-bold text-muted-foreground">
-              النسخة الخفيفة للهاتف والترويسة
+              مفعّلة الآن في جميع الصفحات
             </p>
             <h2 className="mt-1 text-2xl font-extrabold text-foreground">
               أيقونة نور الرسمية (2D)
             </h2>
           </div>
 
-          <div className="flex min-h-60 w-full items-center justify-center rounded-3xl bg-secondary/60 p-6">
-            <Mascot priority float className="w-40 sm:w-48" />
+          <div className="flex min-h-60 w-full flex-wrap items-center justify-center gap-4 rounded-3xl bg-secondary/60 p-6">
+            <Mascot priority className="w-32 sm:w-36" />
+            <Mascot state="happy" className="w-24 sm:w-28" />
+            <Mascot state="celebrate" className="w-24 sm:w-28" />
           </div>
 
           <p className="text-sm text-muted-foreground">
-            نفس الهوية الرسمية للبومة البنفسجية والبيضاء (قبعة التخرج، الشرابة الذهبية، النظارات
-            البنفسجية، الوشاح، والمنقار والأرجل الصفراء) تُعرض عبر <code dir="ltr">Mascot</code>{" "}
-            كبديل سريع وخفيف عند عدم تفعيل العرض ثلاثي الأبعاد.
+            مستخرجة مباشرةً بدقة عالية من الصورتين المرجعيتين المرفقتين (قبعة التخرج، الشرابة
+            الذهبية، النظارات البنفسجية، الوشاح، وحقيبة الكتاب).
           </p>
         </Card>
 
         <Card className="space-y-4">
           <div className="text-center">
-            <p className="font-display text-sm font-bold text-primary">المرجع الرسمي المعتمد</p>
+            <p className="font-display text-sm font-bold text-primary">المصدر الرسمي المعتمد</p>
             <h2 className="mt-1 text-2xl font-extrabold text-foreground">
               الصورتان المرجعيتان لشخصية نور
             </h2>
@@ -252,19 +288,18 @@ export function NoorMascotPreview() {
         </Card>
       </div>
 
-      {/* Honest Technical Note on 3D Production Pipeline */}
       <Card className="bg-gradient-hero">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="max-w-2xl">
             <h3 className="flex items-center gap-2 text-xl font-extrabold text-foreground">
               <Sparkles className="size-5 text-primary" aria-hidden="true" />
-              ملاحظة تقنية صادقة حول نموذج 3D
+              ملاحظة تقنية صادقة
             </h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              النموذج أعلاه مُنشأ برمجيًا بالكامل بـ Three.js من أشكال هندسية ومواد PBR (مجاني، سريع
-              التحميل، يدعم الـ 16 حالة والرمش والتنفس وتحريك الأجنحة ومزامنة المنقار مع الصوت، ولا
-              يدّعي وجود ملف GLB أو Rig خارجي). إذا رغبت لاحقًا بنموذج منحوت عالي التفصيل بصيغة GLB،
-              يمكن إنتاجه في Blender أو بأداة توليد 3D مدفوعة ثم استيراده إلى هذا المشهد نفسه.
+              أصبحت الصور الرسمية المرفقة هي الشخصية الأساسية المعتمدة في كامل التطبيق، مع الإبقاء
+              على العرض التخطيطي Three.js كخيار إضافي اختياري فقط (وليس ملف GLB منحوتًا). كما أُضيفت
+              خدمة الصوت النسائي العربي الطبيعي على الخادم مع بديل تلقائي لصوت المتصفح عند عدم توفر
+              المفتاح.
             </p>
           </div>
           <Link to="/letters" className={buttonStyles({ size: "md" })}>

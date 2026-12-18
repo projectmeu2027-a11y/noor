@@ -316,3 +316,83 @@
     animation: none;
   }
 }
+
+@keyframes noor-talk {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  25% {
+    transform: translateY(-3px) scale(1.035);
+  }
+  50% {
+    transform: translateY(1px) scale(0.99);
+  }
+  75% {
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+
+@keyframes noor-tilt {
+  0%,
+  100% {
+    transform: rotate(-3deg) translateY(0);
+  }
+  50% {
+    transform: rotate(3.5deg) translateY(-4px);
+  }
+}
+
+@keyframes noor-pop {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+  }
+  30% {
+    transform: scale(1.07) translateY(-8px);
+  }
+  55% {
+    transform: scale(0.98) translateY(0);
+  }
+  75% {
+    transform: scale(1.03) translateY(-3px);
+  }
+}
+
+@keyframes noor-sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg) translateX(0);
+  }
+  50% {
+    transform: rotate(2.5deg) translateX(4px);
+  }
+}
+
+@utility animate-noor-talk {
+  animation: noor-talk 0.65s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-noor-tilt {
+  animation: noor-tilt 3s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-noor-pop {
+  animation: noor-pop 1.6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-noor-sway {
+  animation: noor-sway 2.8s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

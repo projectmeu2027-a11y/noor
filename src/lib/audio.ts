@@ -48,12 +48,18 @@ export interface ArabicVoiceInfo {
   genderHint: "female-hint" | "unknown";
 }
 
+export type NoorNeuralVoice = "Kore" | "Zephyr";
+export type NoorTtsEngine = "auto" | "neural" | "browser";
+export type NeuralTtsStatus = "unknown" | "ready" | "missing_key" | "error";
+
 export interface AudioPreferences {
   volume: number; // 0..1
   muted: boolean;
   slowDefault: boolean;
   reactionsEnabled: boolean;
   preferredVoiceURI: string | null;
+  ttsEngine: NoorTtsEngine;
+  neuralVoice: NoorNeuralVoice;
 }
 
 export interface SpeechState {
@@ -76,9 +82,10 @@ export interface SpeakOptions {
 }
 
 export interface SpeechResult {
-  used: "recorded-audio" | "web-speech" | "muted" | "deduped" | "unavailable";
+  used: "recorded-audio" | "gemini-tts" | "web-speech" | "muted" | "deduped" | "unavailable";
   played: boolean;
   voiceName?: string | undefined;
+  notice?: string | undefined;
 }
 
 const PREFS_STORAGE_KEY = "noor_audio_preferences_v1";
@@ -88,15 +95,41 @@ const DEFAULT_PREFS: AudioPreferences = {
   slowDefault: false,
   reactionsEnabled: true,
   preferredVoiceURI: null,
+  ttsEngine: "auto",
+  neuralVoice: "Kore",
 };
 
 let activeAudioElement: HTMLAudioElement | null = null;
 let activeAudioContext: AudioContext | null = null;
 let cachedPrefs: AudioPreferences | null = null;
 let currentSpeechState: SpeechState = { speaking: false, text: "", startedAt: 0 };
+let currentNeuralStatus: { status: NeuralTtsStatus; message: string } = {
+  status: "unknown",
+  message: "",
+};
 
+const neuralAudioBlobCache = new Map<string, string>();
 const speechListeners = new Set<(state: SpeechState) => void>();
 const prefsListeners = new Set<(prefs: AudioPreferences) => void>();
+const neuralStatusListeners = new Set<(s: { status: NeuralTtsStatus; message: string }) => void>();
+
+function emitNeuralStatus(status: NeuralTtsStatus, message = ""): void {
+  currentNeuralStatus = { status, message };
+  neuralStatusListeners.forEach((listener) => listener(currentNeuralStatus));
+}
+
+export function getNeuralTtsStatus(): { status: NeuralTtsStatus; message: string } {
+  return currentNeuralStatus;
+}
+
+export function subscribeNeuralTtsStatus(
+  listener: (s: { status: NeuralTtsStatus; message: string }) => void,
+): () => void {
+  neuralStatusListeners.add(listener);
+  return () => {
+    neuralStatusListeners.delete(listener);
+  };
+}
 
 function emitSpeechState(next: SpeechState): void {
   currentSpeechState = next;
@@ -128,6 +161,16 @@ export function getAudioPreferences(): AudioPreferences {
           : DEFAULT_PREFS.reactionsEnabled,
       preferredVoiceURI:
         typeof parsed.preferredVoiceURI === "string" ? parsed.preferredVoiceURI : null,
+      ttsEngine:
+        parsed.ttsEngine === "neural" ||
+        parsed.ttsEngine === "browser" ||
+        parsed.ttsEngine === "auto"
+          ? parsed.ttsEngine
+          : DEFAULT_PREFS.ttsEngine,
+      neuralVoice:
+        parsed.neuralVoice === "Zephyr" || parsed.neuralVoice === "Kore"
+          ? parsed.neuralVoice
+          : DEFAULT_PREFS.neuralVoice,
     };
     return cachedPrefs;
   } catch {
@@ -148,6 +191,8 @@ export function updateAudioPreferences(patch: Partial<AudioPreferences>): AudioP
         : current.reactionsEnabled,
     preferredVoiceURI:
       patch.preferredVoiceURI !== undefined ? patch.preferredVoiceURI : current.preferredVoiceURI,
+    ttsEngine: patch.ttsEngine !== undefined ? patch.ttsEngine : current.ttsEngine,
+    neuralVoice: patch.neuralVoice !== undefined ? patch.neuralVoice : current.neuralVoice,
   };
   cachedPrefs = next;
   if (typeof window !== "undefined") {
@@ -375,10 +420,69 @@ export async function speakArabic(text: string, options?: SpeakOptions): Promise
     }
   }
 
+  // Try server-side natural Arabic female TTS (Gemini 3.8 Flash Lite TTS) first when enabled
+  let neuralNotice: string | undefined;
+  const shouldTryNeural =
+    typeof window !== "undefined" &&
+    prefs.ttsEngine !== "browser" &&
+    (prefs.ttsEngine === "neural" || currentNeuralStatus.status !== "missing_key");
+
+  if (shouldTryNeural) {
+    const isSlow = (options?.rate ?? (prefs.slowDefault ? 0.68 : 0.88)) < 0.78;
+    const cacheKey = `${prefs.neuralVoice}|${isSlow ? "slow" : "normal"}|${clean}`;
+    let blobUrl = neuralAudioBlobCache.get(cacheKey);
+
+    if (!blobUrl) {
+      try {
+        const { synthesizeNoorSpeech } = await import("@/lib/noor-tts.functions");
+        const result = await synthesizeNoorSpeech({
+          data: { text: clean, voice: prefs.neuralVoice, slow: isSlow },
+        });
+        if (result.ok) {
+          const byteChars = window.atob(result.audioBase64);
+          const bytes = new Uint8Array(byteChars.length);
+          for (let i = 0; i < byteChars.length; i++) {
+            bytes[i] = byteChars.charCodeAt(i);
+          }
+          const blob = new Blob([bytes], { type: result.mimeType || "audio/wav" });
+          blobUrl = URL.createObjectURL(blob);
+          neuralAudioBlobCache.set(cacheKey, blobUrl);
+          emitNeuralStatus("ready", "");
+        } else {
+          neuralNotice = result.message;
+          emitNeuralStatus(
+            result.reason === "missing_key" ? "missing_key" : "error",
+            result.message,
+          );
+        }
+      } catch {
+        neuralNotice = "تعذّر الوصول لخدمة الصوت الطبيعي مؤقتًا، تم التبديل إلى صوت المتصفح.";
+        emitNeuralStatus("error", neuralNotice);
+      }
+    }
+
+    if (blobUrl) {
+      const playedNeural = await tryPlayRecordedAudio(blobUrl, clean, prefs.volume, {
+        onStart: options?.onStart,
+        onEnd: options?.onEnd,
+      });
+      if (playedNeural) {
+        return {
+          used: "gemini-tts",
+          played: true,
+          voiceName:
+            prefs.neuralVoice === "Kore"
+              ? "نور — صوت معلمة عربية طبيعي (Kore)"
+              : "نور — صوت أنثوي لطيف طبيعي (Zephyr)",
+        };
+      }
+    }
+  }
+
   if (!isSpeechSupported()) {
-    options?.onError?.("المتصفح الحالي لا يدعم النطق الصوتي التلقائي.");
+    options?.onError?.(neuralNotice ?? "المتصفح الحالي لا يدعم النطق الصوتي التلقائي.");
     options?.onEnd?.();
-    return { used: "unavailable", played: false };
+    return { used: "unavailable", played: false, notice: neuralNotice };
   }
 
   return new Promise((resolve) => {

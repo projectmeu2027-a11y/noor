@@ -27,7 +27,13 @@ export interface NoorStateSpec {
   english: string;
   trigger: string;
   sampleSpeech: string;
+  /** Exact portrait/pose cropped from the user's attached official Noor images. */
+  imageUrl: string;
+  /** Gentle CSS motion utility matching the state emotion. */
+  motionClass: string;
 }
+
+export const OFFICIAL_NOOR_DEFAULT_IMAGE = "/assets/noor-official/clay-greeting.webp";
 
 export const NOOR_STATES: readonly NoorStateSpec[] = [
   {
@@ -36,6 +42,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Idle",
     trigger: "بين الأسئلة أو أثناء التصفح",
     sampleSpeech: "أنا هنا معك متى أردت أن نتعلّم!",
+    imageUrl: "/assets/noor-official/clay-greeting.webp",
+    motionClass: "animate-float",
   },
   {
     id: "greeting",
@@ -43,6 +51,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Greeting",
     trigger: "عند بداية الدرس أو اللعبة",
     sampleSpeech: "أهلًا يا صديقي! أنا نور، هيا نتعلّم القراءة معًا!",
+    imageUrl: "/assets/noor-official/hero-wave.jpg",
+    motionClass: "animate-noor-wave",
   },
   {
     id: "happy",
@@ -50,6 +60,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Happy",
     trigger: "عند إجابة صحيحة",
     sampleSpeech: "أحسنت يا بطل! إجابتك صحيحة وجميلة!",
+    imageUrl: "/assets/noor-official/clay-happy.webp",
+    motionClass: "animate-noor-bounce",
   },
   {
     id: "thinking",
@@ -57,6 +69,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Thinking",
     trigger: "قبل اختيار الإجابة أو أثناء البحث",
     sampleSpeech: "هممم، لنفكّر بهدوء ونبحث عن الإجابة الصحيحة.",
+    imageUrl: "/assets/noor-official/clay-thinking.webp",
+    motionClass: "animate-noor-tilt",
   },
   {
     id: "excited",
@@ -64,6 +78,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Excited",
     trigger: "عند سلسلة إجابات صحيحة",
     sampleSpeech: "يا سلام! تقدّمك مذهل اليوم!",
+    imageUrl: "/assets/noor-official/expr-excited.jpg",
+    motionClass: "animate-noor-pop",
   },
   {
     id: "surprised",
@@ -71,6 +87,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Surprised",
     trigger: "عند اكتشاف كلمة أو إنجاز جديد",
     sampleSpeech: "واو! اكتشفت كلمة جديدة بسرعة!",
+    imageUrl: "/assets/noor-official/expr-surprised.jpg",
+    motionClass: "animate-noor-pop",
   },
   {
     id: "encouraging",
@@ -78,6 +96,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Encouraging",
     trigger: "لدعم الطفل على المتابعة",
     sampleSpeech: "أنت تقترب من الحل، حاول مرة أخرى بثقة!",
+    imageUrl: "/assets/noor-official/pose-star.jpg",
+    motionClass: "animate-noor-bounce",
   },
   {
     id: "incorrect",
@@ -85,6 +105,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Incorrect",
     trigger: "عند إجابة غير صحيحة دون إحباط",
     sampleSpeech: "محاولة لطيفة! لا بأس، سنتعلّمها معًا الآن.",
+    imageUrl: "/assets/noor-official/clay-encouraging.webp",
+    motionClass: "animate-noor-nod",
   },
   {
     id: "hint",
@@ -92,6 +114,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Hint",
     trigger: "عند تكرار الخطأ",
     sampleSpeech: "تلميح صغير: استمع جيدًا إلى أول صوت في الكلمة!",
+    imageUrl: "/assets/noor-official/expr-wink.jpg",
+    motionClass: "animate-noor-tilt",
   },
   {
     id: "celebrate",
@@ -99,6 +123,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Celebrate",
     trigger: "عند إنهاء الدرس أو اللعبة",
     sampleSpeech: "مبارك يا بطل! أنهيت التحدي بنجاح رائع!",
+    imageUrl: "/assets/noor-official/pose-trophy.jpg",
+    motionClass: "animate-noor-bounce",
   },
   {
     id: "reading",
@@ -106,6 +132,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Reading",
     trigger: "أثناء قراءة الجمل والكتاب",
     sampleSpeech: "لنفتح الكتاب ونقرأ المقاطع الصوتية حرفًا حرفًا.",
+    imageUrl: "/assets/noor-official/pose-reading.jpg",
+    motionClass: "animate-noor-nod",
   },
   {
     id: "listening",
@@ -113,6 +141,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Listening",
     trigger: "عندما يسجّل الطفل صوته أو يسمع سؤالًا",
     sampleSpeech: "أستمع إليك باهتمام! انطق الكلمة بهدوء.",
+    imageUrl: "/assets/noor-official/pose-headphones.jpg",
+    motionClass: "animate-noor-sway",
   },
   {
     id: "speaking",
@@ -120,6 +150,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Speaking",
     trigger: "أثناء نطق الحروف أو التعليمات",
     sampleSpeech: "استمع جيدًا إلى صوت الحرف مع الفتحة والضمة والكسرة.",
+    imageUrl: "/assets/noor-official/clay-greeting.webp",
+    motionClass: "animate-noor-talk",
   },
   {
     id: "teaching",
@@ -127,6 +159,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Teaching",
     trigger: "أثناء شرح القاعدة أو الشكل",
     sampleSpeech: "انتبه لشكل الحرف في أول الكلمة ووسطها وآخرها.",
+    imageUrl: "/assets/noor-official/hero-wave.jpg",
+    motionClass: "animate-noor-wave",
   },
   {
     id: "writing",
@@ -134,6 +168,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Writing",
     trigger: "أثناء تدريب الكتابة التفاعلي",
     sampleSpeech: "ابدأ الكتابة من اليمين إلى اليسار فوق الخط بهدوء.",
+    imageUrl: "/assets/noor-official/pose-reading.jpg",
+    motionClass: "animate-noor-nod",
   },
   {
     id: "goodbye",
@@ -141,6 +177,8 @@ export const NOOR_STATES: readonly NoorStateSpec[] = [
     english: "Goodbye",
     trigger: "عند إنهاء الجلسة",
     sampleSpeech: "إلى اللقاء يا صديقي! أنتظر عودتك لنتعلّم المزيد.",
+    imageUrl: "/assets/noor-official/hero-wave.jpg",
+    motionClass: "animate-noor-wave",
   },
 ];
 

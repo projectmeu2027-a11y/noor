@@ -123,14 +123,14 @@ function Index() {
                 className="absolute inset-6 rounded-full bg-card/70 shadow-soft"
                 aria-hidden="true"
               />
-              <Mascot priority float className="relative w-64 sm:w-80" />
+              <Mascot priority float className="relative w-64 border-4 border-card sm:w-80" />
             </div>
             <Link
               to="/noor-preview"
               className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 font-display text-sm font-bold text-primary shadow-soft hover:bg-secondary"
             >
               <Eye className="size-4" aria-hidden="true" />
-              شاهد معاينة شخصية نور المطوّرة
+              شاهد جميع تعبيرات نور الـ ١٦ ومختبر الصوت
             </Link>
           </div>
         </div>
@@ -174,14 +174,17 @@ function Index() {
 
           <Card className="flex flex-col justify-between gap-4 border-2 border-primary/25 bg-gradient-hero">
             <div className="flex items-center gap-4">
-              <Mascot className="size-24 shrink-0 drop-shadow-md" />
+              <div className="flex shrink-0 items-center gap-2">
+                <Mascot state="reading" className="size-16 border-2 border-card" />
+                <Mascot state="celebrate" className="size-20 border-2 border-card" />
+              </div>
               <div className="min-w-0">
                 <p className="font-display text-xs font-bold text-primary">
                   الشخصية الرسمية الموحّدة
                 </p>
-                <h3 className="text-xl font-extrabold text-foreground">استوديو نور 3D والأصوات</h3>
+                <h3 className="text-xl font-extrabold text-foreground">استوديو نور والصوت</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  جرّب الحالات الـ ١٦ وأصوات الرياكشن ومختبر الصوت النسائي العربي.
+                  جرّب الحالات الـ ١٦ وأصوات الرياكشن والصوت النسائي العربي الطبيعي.
                 </p>
               </div>
             </div>

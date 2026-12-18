@@ -123,6 +123,8 @@ describe("Phase 3 3D Noor 16 states and persistent audio controls", () => {
     for (const s of NOOR_STATES) {
       expect(s.label).toBeTruthy();
       expect(s.sampleSpeech).toBeTruthy();
+      expect(s.imageUrl).toMatch(/^\/assets\/noor-official\//);
+      expect(s.motionClass).toBeTruthy();
     }
   });
 
@@ -152,15 +154,17 @@ describe("Phase 3 3D Noor 16 states and persistent audio controls", () => {
     expect(Array.isArray(listArabicVoices())).toBe(true);
   });
 
-  it("renders VoiceLabCard with all 5 requested Arabic audition sentences and comparison table", () => {
+  it("renders VoiceLabCard with all 5 requested Arabic audition sentences and natural female TTS controls", () => {
     expect(VOICE_TEST_SENTENCES).toHaveLength(5);
     render(<VoiceLabCard />);
 
     for (const sentence of VOICE_TEST_SENTENCES) {
       expect(screen.getByText(new RegExp(sentence.slice(0, 14)))).toBeInTheDocument();
     }
-    expect(screen.getByText(/Web Speech \(الحالي\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "معلمة دافئة (Kore)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "نبرة لطيفة ومشرقة (Zephyr)" })).toBeInTheDocument();
+    expect(screen.getByText(/Gemini 3\.8 TTS الخادمي/)).toBeInTheDocument();
     expect(screen.getByText(/تسجيلات بشرية أصلية/)).toBeInTheDocument();
-    expect(screen.getByText(/Neural TTS خارجي/)).toBeInTheDocument();
+    expect(screen.getByText(/Web Speech \(البديل الاحتياطي\)/)).toBeInTheDocument();
   });
 });

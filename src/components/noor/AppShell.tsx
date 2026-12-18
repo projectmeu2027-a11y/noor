@@ -3,9 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, Menu, X } from "lucide-react";
 
-import owl from "@/assets/noor-owl.webp.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { OFFICIAL_NOOR_DEFAULT_IMAGE } from "@/lib/noor-states";
 import { cn } from "@/lib/utils";
 import { buttonStyles } from "./button-styles";
 
@@ -36,7 +36,13 @@ function Logo() {
       className="flex shrink-0 items-center gap-2 whitespace-nowrap"
       aria-label="نور – الصفحة الرئيسية"
     >
-      <img src={owl.url} alt="" width={44} height={44} className="size-11" />
+      <img
+        src={OFFICIAL_NOOR_DEFAULT_IMAGE}
+        alt=""
+        width={44}
+        height={44}
+        className="size-11 rounded-2xl object-cover shadow-soft ring-2 ring-primary/20"
+      />
       <span className="font-display text-2xl font-black text-primary">نور</span>
     </Link>
   );

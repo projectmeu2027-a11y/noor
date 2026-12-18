@@ -22,6 +22,7 @@ import gameWorldArt from "@/assets/images/noor_game_world_1797086126863.jpg";
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LetterIllustration } from "@/components/noor/LetterIllustration";
+import { Mascot } from "@/components/noor/Mascot";
 import { Noor3DCharacter } from "@/components/noor/Noor3DCharacter";
 import { Card, NoticeBanner, ProgressBar } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
@@ -729,9 +730,20 @@ export function GamesArena({
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary/35 px-4 py-2.5">
-            <p className="font-display text-sm font-bold text-primary">
-              تفاعل نور: {getNoorStateSpec(noorState).label}
-            </p>
+            <div className="flex items-center gap-3">
+              <Mascot
+                state={noorState}
+                className="size-16 shrink-0 rounded-2xl border-2 border-card"
+              />
+              <div>
+                <p className="font-display text-sm font-bold text-primary">
+                  تفاعل نور: {getNoorStateSpec(noorState).label}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {getNoorStateSpec(noorState).sampleSpeech}
+                </p>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -739,7 +751,7 @@ export function GamesArena({
                 onClick={() => setShow3DCompanion((v) => !v)}
                 className={buttonStyles({ variant: show3DCompanion ? "gold" : "soft", size: "sm" })}
               >
-                {show3DCompanion ? "إخفاء نور 3D" : "إظهار نور 3D التفاعلية"}
+                {show3DCompanion ? "إخفاء العرض 3D" : "عرض تخطيطي 3D"}
               </button>
               <AudioControlsBar compact />
             </div>
