@@ -7,7 +7,7 @@ import { getSpeechState, subscribeSpeechState } from "@/lib/audio";
 import { getNoorStateSpec, type NoorState } from "@/lib/noor-states";
 import { cn } from "@/lib/utils";
 
-const NOOR_SHEET_REF = "/assets/aistudio/WhatsApp_Image_2026-12-05_at_9.02.50_PM_477d9ccf.jpeg";
+const NOOR_SHEET_REF = "/assets/aistudio/Screenshot_2026-12-25_at_4.57.17_PM_a9635383.png";
 
 /** Imperative API exposed via ref and onReady for direct state & lip-sync control. */
 export interface Noor3DCharacterHandle {
@@ -44,8 +44,8 @@ const TRANSIENT_STATE_DURATIONS: Partial<Record<NoorState, number>> = {
 
 // Reusable scratch vectors outside render loop to guarantee zero per-frame allocations
 const _shadowScaleVec = new THREE.Vector3();
-const _defaultCamPos = new THREE.Vector3(0, 1.48, 5.15);
-const _defaultTarget = new THREE.Vector3(0, 1.18, 0);
+const _defaultCamPos = new THREE.Vector3(0, 1.44, 5.05);
+const _defaultTarget = new THREE.Vector3(0, 1.15, 0);
 
 function detectSoftwareGl(): boolean {
   if (typeof document === "undefined") return true;
@@ -76,6 +76,10 @@ function canCreateWebGL(): boolean {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Procedural Sculpted Clay & Feather Textures (matching the 7 3D references)
+// ---------------------------------------------------------------------------
+
 function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
@@ -83,10 +87,167 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 12, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, "rgba(74, 38, 120, 0.34)");
-    grad.addColorStop(0.55, "rgba(74, 38, 120, 0.14)");
-    grad.addColorStop(1, "rgba(74, 38, 120, 0)");
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, "rgba(58, 30, 98, 0.36)");
+    grad.addColorStop(0.55, "rgba(58, 30, 98, 0.14)");
+    grad.addColorStop(1, "rgba(58, 30, 98, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Soft sculpted feather bump map (subtle carved clay strokes). */
+function createFeatherBumpTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 37) % size;
+      const y = (i * 61) % size;
+      const len = 18 + (i % 18);
+      const bright = i % 2 === 0 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+      ctx.strokeStyle = bright;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (i % 5) - 2, y + len);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+/** Gradient purple-to-lavender back wing/mantle texture matching back & side references. */
+function createMantleGradientTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, "#8E5EC8");
+    grad.addColorStop(0.38, "#A680DA");
+    grad.addColorStop(0.75, "#CDB5EC");
+    grad.addColorStop(1.0, "#EFE6FB");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    // Fine vertical feather brush lines
+    for (let x = 8; x < 256; x += 9) {
+      ctx.strokeStyle = x % 18 === 0 ? "rgba(255,255,255,0.12)" : "rgba(95,48,155,0.09)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + Math.sin(x * 0.08) * 6, 256);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Gradient purple-to-soft-lavender flight feather texture matching Screenshot 1, 6, 7. */
+function createWingTipGradientTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, "#BBA0E6");
+    grad.addColorStop(0.45, "#9A6CD1");
+    grad.addColorStop(1.0, "#7D4BB8");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 256);
+    // Subtle satin center quill highlight
+    const sheen = ctx.createLinearGradient(32, 0, 96, 0);
+    sheen.addColorStop(0, "rgba(255,255,255,0)");
+    sheen.addColorStop(0.5, "rgba(255,255,255,0.16)");
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 128, 256);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Glossy high-contrast plum-purple iris texture matching front & 3/4 references. */
+function createEyeIrisTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const cx = size / 2;
+    const cy = size / 2;
+
+    // Deep plum base iris
+    const baseGrad = ctx.createRadialGradient(cx, cy + 16, 18, cx, cy, size * 0.5);
+    baseGrad.addColorStop(0.0, "#140724");
+    baseGrad.addColorStop(0.56, "#2C104A");
+    baseGrad.addColorStop(0.76, "#5C2A96");
+    baseGrad.addColorStop(0.92, "#321354");
+    baseGrad.addColorStop(1.0, "#1A0830");
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Warm violet-rose lower crescent reflection
+    const glow = ctx.createRadialGradient(cx, cy + 62, 6, cx, cy + 56, 78);
+    glow.addColorStop(0.0, "rgba(182, 126, 240, 0.72)");
+    glow.addColorStop(0.55, "rgba(128, 68, 196, 0.25)");
+    glow.addColorStop(1.0, "rgba(128, 68, 196, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+
+    // Deep velvet pupil center
+    ctx.fillStyle = "#11051F";
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 64, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Big crisp upper catchlight
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.ellipse(cx + 38, cy - 42, 26, 22, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tiny lower sparkle dot
+    ctx.beginPath();
+    ctx.arc(cx - 42, cy + 40, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Soft airbrushed rosy cheek blush texture (no hard oval edge!). */
+function createBlushTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    grad.addColorStop(0.0, "rgba(248, 148, 186, 0.78)");
+    grad.addColorStop(0.5, "rgba(248, 168, 198, 0.36)");
+    grad.addColorStop(1.0, "rgba(248, 168, 198, 0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
@@ -117,38 +278,68 @@ function createBookCoverTexture(text: string): THREE.CanvasTexture {
   return tex;
 }
 
-function createSatchelEmblemTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "#5B2D90";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = "#F6C445";
-    ctx.lineWidth = 16;
-    ctx.strokeRect(16, 16, 224, 224);
-    ctx.fillStyle = "#F6C445";
-    ctx.beginPath();
-    ctx.moveTo(128, 92);
-    ctx.quadraticCurveTo(90, 74, 56, 86);
-    ctx.lineTo(56, 174);
-    ctx.quadraticCurveTo(90, 162, 128, 180);
-    ctx.quadraticCurveTo(166, 162, 200, 174);
-    ctx.lineTo(200, 86);
-    ctx.quadraticCurveTo(166, 74, 128, 92);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#5B2D90";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(128, 94);
-    ctx.lineTo(128, 178);
-    ctx.stroke();
+/** Sculpted plump rounded feather lobe geometry (extruded teardrop with smooth bevels). */
+function createFeatherLobeGeometry(
+  width: number,
+  length: number,
+  depth: number,
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(width * 0.62, -length * 0.08, width * 0.65, -length * 0.68, 0, -length);
+  shape.bezierCurveTo(-width * 0.65, -length * 0.68, -width * 0.62, -length * 0.08, 0, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: depth * 0.55,
+    bevelSize: width * 0.14,
+    bevelSegments: 4,
+    curveSegments: 16,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  // Normalize UVs vertically (top=1 -> tip=0) so gradient textures paint tip-to-root!
+  const pos = geo.attributes["position"];
+  const uv = geo.attributes["uv"];
+  if (pos && uv) {
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      uv.setXY(i, x / (width * 1.3) + 0.5, 1 + y / length);
+    }
+    uv.needsUpdate = true;
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Rounded-corner square mortarboard geometry matching top/front/side views. */
+function createRoundedSquareBoardGeometry(
+  size: number,
+  radius: number,
+  depth: number,
+): THREE.ExtrudeGeometry {
+  const h = size / 2;
+  const r = Math.min(radius, h * 0.35);
+  const shape = new THREE.Shape();
+  shape.moveTo(-h + r, -h);
+  shape.lineTo(h - r, -h);
+  shape.quadraticCurveTo(h, -h, h, -h + r);
+  shape.lineTo(h, h - r);
+  shape.quadraticCurveTo(h, h, h - r, h);
+  shape.lineTo(-h + r, h);
+  shape.quadraticCurveTo(-h, h, -h, h - r);
+  shape.lineTo(-h, -h + r);
+  shape.quadraticCurveTo(-h, -h, -h + r, -h);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.022,
+    bevelSize: 0.022,
+    bevelSegments: 4,
+    curveSegments: 10,
+  });
+  geo.center();
+  return geo;
 }
 
 function createStarShape(outerR: number, innerR: number, points = 5): THREE.Shape {
@@ -183,14 +374,13 @@ interface NoorRig {
   pupilRight: THREE.Group;
   browLeft: THREE.Mesh;
   browRight: THREE.Mesh;
-  lashLeft: THREE.Mesh;
-  lashRight: THREE.Mesh;
+  lashGroupLeft: THREE.Group;
+  lashGroupRight: THREE.Group;
   happyArcLeft: THREE.Mesh;
   happyArcRight: THREE.Mesh;
   tasselPivot: THREE.Group;
   tailGroup: THREE.Group;
-  satchelPivot: THREE.Group;
-  scarfTailPivot: THREE.Group;
+  scarfCollarPivot: THREE.Group;
   propBook: THREE.Group;
   propStar: THREE.Group;
   propTrophy: THREE.Group;
@@ -201,116 +391,169 @@ interface NoorRig {
 function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-  // Official clay-inspired Noor palette matching attached reference sheets
-  const matPurple = new THREE.MeshPhysicalMaterial({
-    color: 0x8f5cc9,
+  // Procedural sculpted PBR maps
+  const featherBump = createFeatherBumpTexture();
+  featherBump.anisotropy = maxAniso;
+  const mantleTex = createMantleGradientTexture();
+  mantleTex.anisotropy = maxAniso;
+  const wingTipTex = createWingTipGradientTexture();
+  wingTipTex.anisotropy = maxAniso;
+  const irisTex = createEyeIrisTexture();
+  irisTex.anisotropy = maxAniso;
+  const blushTex = createBlushTexture();
+
+  // Exact Meshy clay-satin materials tuned to all 7 screenshots
+  const matHeadPurple = new THREE.MeshPhysicalMaterial({
+    color: 0x9b70cf,
+    bumpMap: featherBump,
+    bumpScale: 0.014,
     roughness: 0.72,
     metalness: 0.0,
-    sheen: 0.52,
-    sheenColor: new THREE.Color(0xedd9ff),
-    sheenRoughness: 0.62,
+    sheen: 0.56,
+    sheenColor: new THREE.Color(0xf1e1ff),
+    sheenRoughness: 0.65,
   });
-  const matPurpleDeep = new THREE.MeshPhysicalMaterial({
-    color: 0x6934ac,
-    roughness: 0.66,
-    metalness: 0.02,
-    sheen: 0.44,
-    sheenColor: new THREE.Color(0xdcb9ff),
-  });
-  const matPurpleLight = new THREE.MeshPhysicalMaterial({
-    color: 0xad84de,
+  const matMantle = new THREE.MeshPhysicalMaterial({
+    map: mantleTex,
+    bumpMap: featherBump,
+    bumpScale: 0.018,
     roughness: 0.76,
     metalness: 0.0,
-    sheen: 0.38,
+    sheen: 0.45,
     sheenColor: new THREE.Color(0xf4ebff),
   });
-  const matWhite = new THREE.MeshPhysicalMaterial({
-    color: 0xfcf9ff,
-    roughness: 0.84,
+  const matWingTip = new THREE.MeshPhysicalMaterial({
+    map: wingTipTex,
+    bumpMap: featherBump,
+    bumpScale: 0.012,
+    roughness: 0.68,
     metalness: 0.0,
-    sheen: 0.28,
+    sheen: 0.52,
+    sheenColor: new THREE.Color(0xead6ff),
+  });
+  const matPurpleDeep = new THREE.MeshPhysicalMaterial({
+    color: 0x6f31ab,
+    roughness: 0.66,
+    metalness: 0.02,
+    sheen: 0.42,
+    sheenColor: new THREE.Color(0xdcb4ff),
+  });
+  const matCapBoard = new THREE.MeshPhysicalMaterial({
+    color: 0x672ea2,
+    roughness: 0.64,
+    metalness: 0.02,
+    sheen: 0.35,
+    sheenColor: new THREE.Color(0xcfa5f7),
+  });
+  const matPurpleSoft = new THREE.MeshPhysicalMaterial({
+    color: 0xb18be0,
+    bumpMap: featherBump,
+    bumpScale: 0.014,
+    roughness: 0.78,
+    metalness: 0.0,
+    sheen: 0.42,
+    sheenColor: new THREE.Color(0xf6eeff),
+  });
+  const matWhite = new THREE.MeshPhysicalMaterial({
+    color: 0xfbf7ff,
+    bumpMap: featherBump,
+    bumpScale: 0.015,
+    roughness: 0.8,
+    metalness: 0.0,
+    sheen: 0.36,
     sheenColor: new THREE.Color(0xffffff),
   });
   const matGold = new THREE.MeshStandardMaterial({
-    color: 0xf6c445,
+    color: 0xfcb52e,
+    roughness: 0.34,
+    metalness: 0.38,
+  });
+  const matGoldRich = new THREE.MeshStandardMaterial({
+    color: 0xf5c03c,
     roughness: 0.24,
-    metalness: 0.82,
+    metalness: 0.78,
   });
-  const matBeak = new THREE.MeshStandardMaterial({
-    color: 0xf7b92e,
-    roughness: 0.4,
-    metalness: 0.04,
-  });
-  const matBeakDark = new THREE.MeshStandardMaterial({
-    color: 0xde9116,
+  const matOrangeFeet = new THREE.MeshPhysicalMaterial({
+    color: 0xfca82b,
     roughness: 0.46,
-    metalness: 0.04,
+    metalness: 0.02,
+    sheen: 0.2,
+    sheenColor: new THREE.Color(0xffdfa3),
+  });
+  const matBeakUpper = new THREE.MeshStandardMaterial({
+    color: 0xffb32c,
+    roughness: 0.38,
+    metalness: 0.03,
+  });
+  const matBeakLower = new THREE.MeshStandardMaterial({
+    color: 0xe69119,
+    roughness: 0.46,
+    metalness: 0.03,
+  });
+  const matTongue = new THREE.MeshStandardMaterial({
+    color: 0xef728a,
+    roughness: 0.56,
   });
   const matGlassesFrame = new THREE.MeshStandardMaterial({
-    color: 0x512385,
-    roughness: 0.26,
-    metalness: 0.18,
+    color: 0x3f176d,
+    roughness: 0.24,
+    metalness: 0.16,
   });
   const matGlassLens = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.06,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.14,
     clearcoat: 1.0,
     depthWrite: false,
   });
-  const matIris = new THREE.MeshStandardMaterial({
-    color: 0x24103c,
-    roughness: 0.06,
-    metalness: 0.14,
+  const matSclera = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.18,
+    clearcoat: 0.65,
   });
-  const matIrisRing = new THREE.MeshStandardMaterial({
-    color: 0x7a3ec2,
-    roughness: 0.14,
-    metalness: 0.1,
+  const matIris = new THREE.MeshPhysicalMaterial({
+    map: irisTex,
+    roughness: 0.05,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
   });
-  const matShine = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const matBlush = new THREE.MeshStandardMaterial({
-    color: 0xf8a6c7,
-    roughness: 0.9,
-    transparent: true,
-    opacity: 0.58,
-  });
-  const matTongue = new THREE.MeshStandardMaterial({
-    color: 0xe86c8c,
-    roughness: 0.58,
-  });
-
-  const satchelTex = createSatchelEmblemTexture();
-  satchelTex.anisotropy = maxAniso;
-  const matSatchelFront = new THREE.MeshStandardMaterial({
-    map: satchelTex,
-    roughness: 0.68,
+  const matDarkPlum = new THREE.MeshStandardMaterial({
+    color: 0x260d42,
+    roughness: 0.32,
     metalness: 0.05,
   });
+  const matBlush = new THREE.MeshBasicMaterial({
+    map: blushTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.92,
+  });
 
-  // Shared geometries to minimize GPU memory and shader overhead
-  const geoToe = new THREE.CapsuleGeometry(0.068, 0.17, 6, 12);
-  const geoAnkle = new THREE.CylinderGeometry(0.072, 0.092, 0.17, 12);
-  const geoBellyTuft = new THREE.SphereGeometry(0.118, 12, 10);
-  const geoTailFeather = new THREE.CapsuleGeometry(0.11, 0.28, 6, 12);
-  const geoWingTip = new THREE.CapsuleGeometry(0.078, 0.22, 6, 10);
-  const geoCheekTuft = new THREE.ConeGeometry(0.11, 0.24, 10);
-  const geoDiscHalf = new THREE.SphereGeometry(0.365, 22, 18);
-  const geoBlush = new THREE.SphereGeometry(0.088, 12, 10);
-  const geoSclera = new THREE.SphereGeometry(0.188, 22, 18);
-  const geoIrisRing = new THREE.SphereGeometry(0.148, 18, 14);
-  const geoPupil = new THREE.SphereGeometry(0.122, 18, 14);
-  const geoShineBig = new THREE.SphereGeometry(0.044, 10, 8);
-  const geoShineSmall = new THREE.SphereGeometry(0.021, 8, 6);
-  const geoLid = new THREE.SphereGeometry(0.198, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.66);
-  const geoHappyArc = new THREE.TorusGeometry(0.115, 0.026, 10, 20, Math.PI);
-  const geoLash = new THREE.CapsuleGeometry(0.016, 0.075, 4, 8);
-  const geoBrow = new THREE.CapsuleGeometry(0.027, 0.155, 6, 10);
-  const geoRim = new THREE.TorusGeometry(0.242, 0.028, 14, 36);
-  const geoLens = new THREE.CircleGeometry(0.23, 32);
-  const geoTemple = new THREE.BoxGeometry(0.034, 0.034, 0.42);
+  // Shared geometries across repeating parts (deduplicated disposal on unmount!)
+  const geoToe = new THREE.CapsuleGeometry(0.056, 0.19, 8, 14);
+  const geoAnkle = new THREE.CylinderGeometry(0.072, 0.084, 0.18, 14);
+  const geoBellyPetal = createFeatherLobeGeometry(0.185, 0.21, 0.06);
+  const geoTailPetal = createFeatherLobeGeometry(0.19, 0.26, 0.07);
+  const geoCheekTuft = createFeatherLobeGeometry(0.19, 0.25, 0.08);
+  const geoShoulderFeather = createFeatherLobeGeometry(0.24, 0.34, 0.09);
+  const geoMidWhiteFeather = createFeatherLobeGeometry(0.205, 0.36, 0.085);
+  const geoOuterFlightFeather = createFeatherLobeGeometry(0.185, 0.44, 0.08);
+  const geoTasselStrand = new THREE.CapsuleGeometry(0.022, 0.17, 6, 10);
+  const geoBlush = new THREE.PlaneGeometry(0.27, 0.18);
+  const geoSclera = new THREE.SphereGeometry(0.195, 28, 22);
+  const geoIris = new THREE.CircleGeometry(0.145, 32);
+  const geoLid = new THREE.SphereGeometry(0.204, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.68);
+  const geoLashArc = new THREE.TorusGeometry(0.182, 0.019, 10, 24, Math.PI * 0.72);
+  const geoLashFlick = new THREE.CapsuleGeometry(0.013, 0.06, 4, 8);
+  const geoHappyArc = new THREE.TorusGeometry(0.115, 0.026, 10, 24, Math.PI);
+  const geoBrowArc = new THREE.TorusGeometry(0.145, 0.022, 10, 24, Math.PI * 0.56);
+  const geoRim = new THREE.TorusGeometry(0.246, 0.024, 16, 42);
+  const geoLens = new THREE.CircleGeometry(0.236, 36);
+  const geoHinge = new THREE.BoxGeometry(0.056, 0.052, 0.056);
+  const geoTemple = new THREE.BoxGeometry(0.028, 0.04, 0.44);
   const geoBookCover = new THREE.BoxGeometry(0.46, 0.56, 0.05);
   const geoTrophyHandle = new THREE.TorusGeometry(0.09, 0.02, 8, 16, Math.PI);
   const geoHpCup = new THREE.CylinderGeometry(0.17, 0.17, 0.14, 20);
@@ -318,151 +561,196 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
 
   const root = new THREE.Group();
 
-  // ---- Feet (left & right articulated independently, grounded flush at y = 0) ----
+  // ---- Feet (exact wide-spread golden-orange 3-toe feet flush at y = 0) ----
   const buildFoot = (side: -1 | 1) => {
     const foot = new THREE.Group();
-    foot.position.set(side * 0.27, 0.07, 0.06);
-    for (let i = -1; i <= 1; i++) {
-      const toe = new THREE.Mesh(geoToe, matBeak);
+    foot.position.set(side * 0.27, 0.0, 0.05);
+
+    const toeAngles = [-0.52, 0.0, 0.5];
+    const toeLengths = [0.95, 1.08, 0.9];
+    for (let i = 0; i < 3; i++) {
+      const toe = new THREE.Mesh(geoToe, matOrangeFeet);
+      toe.scale.set(1.04, toeLengths[i]!, 0.88);
       toe.rotation.x = Math.PI / 2;
-      toe.rotation.z = -i * 0.34;
-      toe.position.set(i * 0.09, 0, 0.11 - Math.abs(i) * 0.03);
+      toe.rotation.z = -toeAngles[i]! * side;
+      toe.position.set(
+        Math.sin(toeAngles[i]! * side) * 0.125,
+        0.052,
+        0.09 + Math.cos(toeAngles[i]!) * 0.035,
+      );
       toe.castShadow = true;
+      toe.receiveShadow = true;
       foot.add(toe);
     }
-    const ankle = new THREE.Mesh(geoAnkle, matBeakDark);
-    ankle.position.set(0, 0.085, -0.02);
+
+    // Plump heel pad on underside (matches Screenshot 3!)
+    const heel = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 12), matOrangeFeet);
+    heel.scale.set(1.05, 0.65, 1.12);
+    heel.position.set(0, 0.058, -0.02);
+    heel.castShadow = true;
+    foot.add(heel);
+
+    // Stubby vertical leg joining flush into torso bottom
+    const ankle = new THREE.Mesh(geoAnkle, matOrangeFeet);
+    ankle.position.set(0, 0.14, -0.02);
+    ankle.castShadow = true;
     foot.add(ankle);
+
     return foot;
   };
   const footLeft = buildFoot(-1);
   const footRight = buildFoot(1);
   root.add(footLeft, footRight);
 
-  // ---- Body Pivot (for breathing, hopping & sway) ----
+  // ---- Body Pivot (plump pear body, scalloped white belly, back mantle, draped scarf) ----
   const bodyPivot = new THREE.Group();
-  bodyPivot.position.y = 0.72;
+  bodyPivot.position.y = 0.7;
   root.add(bodyPivot);
 
-  // Plump clay owl torso (Lathe profile)
+  // Smooth plump rounded owl body (all-white base matching underside Screenshot 3!)
   const torsoPoints = [
-    new THREE.Vector2(0.0, -0.56),
-    new THREE.Vector2(0.34, -0.54),
-    new THREE.Vector2(0.58, -0.34),
-    new THREE.Vector2(0.66, -0.04),
-    new THREE.Vector2(0.59, 0.28),
-    new THREE.Vector2(0.45, 0.48),
-    new THREE.Vector2(0.0, 0.52),
+    new THREE.Vector2(0.0, -0.54),
+    new THREE.Vector2(0.32, -0.52),
+    new THREE.Vector2(0.55, -0.35),
+    new THREE.Vector2(0.64, -0.08),
+    new THREE.Vector2(0.59, 0.2),
+    new THREE.Vector2(0.46, 0.44),
+    new THREE.Vector2(0.0, 0.5),
   ];
-  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoPoints, 32), matPurple);
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoPoints, 42), matWhite);
   torso.castShadow = true;
   torso.receiveShadow = true;
   bodyPivot.add(torso);
 
-  // White fluffy belly patch
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.52, 26, 20), matWhite);
-  belly.scale.set(0.96, 1.0, 0.64);
-  belly.position.set(0, -0.08, 0.34);
-  belly.receiveShadow = true;
-  bodyPivot.add(belly);
+  // Soft purple-to-lavender back mantle wrapping behind the shoulders (Screenshot 6!)
+  const backMantle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.62, 32, 24, Math.PI * 0.14, Math.PI * 0.72, 0.2, Math.PI * 0.62),
+    matMantle,
+  );
+  backMantle.rotation.y = Math.PI;
+  backMantle.scale.set(1.06, 0.96, 1.03);
+  backMantle.position.set(0, 0.08, -0.05);
+  backMantle.castShadow = true;
+  backMantle.receiveShadow = true;
+  bodyPivot.add(backMantle);
 
-  // Scalloped belly feather tufts (reusing shared geometry)
-  for (let row = 0; row < 3; row++) {
-    const count = 4 - row;
-    for (let i = 0; i < count; i++) {
-      const tuft = new THREE.Mesh(geoBellyTuft, matWhite);
-      tuft.scale.set(1.02, 1.15, 0.5);
-      const spread = (i - (count - 1) / 2) * 0.22;
-      tuft.position.set(spread, 0.1 - row * 0.18, 0.59 - Math.abs(spread) * 0.18 - row * 0.04);
-      bodyPivot.add(tuft);
+  // Sculpted scalloped creamy-white belly feather petals (front 3 overlapping rows!)
+  const bellyRows = [
+    { y: 0.24, count: 5, radius: 0.535, scale: 0.95 },
+    { y: 0.06, count: 6, radius: 0.595, scale: 1.0 },
+    { y: -0.14, count: 5, radius: 0.57, scale: 1.05 },
+  ];
+  for (const row of bellyRows) {
+    for (let i = 0; i < row.count; i++) {
+      const frac = row.count === 1 ? 0 : i / (row.count - 1) - 0.5;
+      const angle = frac * 1.48;
+      const petal = new THREE.Mesh(geoBellyPetal, matWhite);
+      petal.scale.setScalar(row.scale);
+      petal.position.set(Math.sin(angle) * row.radius, row.y, Math.cos(angle) * row.radius + 0.02);
+      petal.rotation.y = angle;
+      petal.rotation.x = 0.24;
+      petal.receiveShadow = true;
+      bodyPivot.add(petal);
     }
   }
 
-  // Tail feathers at back
+  // Fluffy rounded white tail tuft peeking out cleanly at the bottom back (Screenshot 6!)
   const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, -0.36, -0.52);
+  tailGroup.position.set(0, -0.34, -0.44);
   for (let i = -1; i <= 1; i++) {
-    const feather = new THREE.Mesh(geoTailFeather, i === 0 ? matPurpleDeep : matPurple);
-    feather.scale.set(1, 1, 0.45);
-    feather.rotation.x = 0.52;
-    feather.rotation.z = i * 0.32;
-    feather.position.set(i * 0.15, -0.04, -0.06);
-    feather.castShadow = true;
-    tailGroup.add(feather);
+    const tuft = new THREE.Mesh(geoTailPetal, matWhite);
+    tuft.position.set(i * 0.14, 0.06, -0.06 - Math.abs(i) * -0.02);
+    tuft.rotation.y = Math.PI + i * 0.3;
+    tuft.rotation.x = 0.42;
+    tuft.scale.set(1.05, i === 0 ? 1.08 : 0.92, 1.0);
+    tuft.castShadow = true;
+    tailGroup.add(tuft);
   }
   bodyPivot.add(tailGroup);
 
-  // Crossbody purple satchel with gold book emblem (pivoted for gentle sway)
-  const strapCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.36, 0.42, 0.26),
-    new THREE.Vector3(-0.08, 0.14, 0.59),
-    new THREE.Vector3(0.28, -0.1, 0.55),
-    new THREE.Vector3(0.56, -0.18, 0.24),
+  // Draped plump purple neck scarf wrapping cleanly 360° (Screenshots 1, 4, 5, 6, 7!)
+  const scarfCollarPivot = new THREE.Group();
+  scarfCollarPivot.position.set(0, 0.42, 0.02);
+
+  const scarfMain = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.125, 22, 48), matPurpleDeep);
+  scarfMain.scale.set(1.08, 1.0, 0.92);
+  scarfMain.rotation.x = Math.PI / 2 + 0.06;
+  scarfMain.castShadow = true;
+  scarfMain.receiveShadow = true;
+  scarfCollarPivot.add(scarfMain);
+
+  // Soft front V-fold bib drape matching Screenshot 1 & 4
+  const scarfFoldCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.42, 0.0, 0.22),
+    new THREE.Vector3(-0.18, -0.15, 0.48),
+    new THREE.Vector3(0.05, -0.2, 0.52),
+    new THREE.Vector3(0.28, -0.11, 0.45),
+    new THREE.Vector3(0.44, 0.02, 0.18),
   ]);
-  const strap = new THREE.Mesh(
-    new THREE.TubeGeometry(strapCurve, 22, 0.038, 10, false),
+  const scarfFold = new THREE.Mesh(
+    new THREE.TubeGeometry(scarfFoldCurve, 28, 0.105, 16, false),
     matPurpleDeep,
   );
-  bodyPivot.add(strap);
+  scarfFold.castShadow = true;
+  scarfFold.receiveShadow = true;
+  scarfCollarPivot.add(scarfFold);
 
-  const satchelPivot = new THREE.Group();
-  satchelPivot.position.set(0.32, -0.12, 0.5);
-  satchelPivot.rotation.set(0.08, 0.32, -0.08);
-  const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.12), matPurpleDeep);
-  bagBody.position.y = -0.1;
-  bagBody.castShadow = true;
-  satchelPivot.add(bagBody);
-  const bagFront = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.25), matSatchelFront);
-  bagFront.position.set(0, -0.1, 0.062);
-  satchelPivot.add(bagFront);
-  bodyPivot.add(satchelPivot);
+  bodyPivot.add(scarfCollarPivot);
 
-  // Purple neck scarf collar + draped fluttering tail
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.12, 16, 36), matPurpleDeep);
-  scarf.rotation.x = Math.PI / 2 + 0.08;
-  scarf.position.set(0, 0.42, 0.05);
-  scarf.castShadow = true;
-  bodyPivot.add(scarf);
-
-  const scarfKnot = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 12), matPurple);
-  scarfKnot.scale.set(1.22, 0.85, 0.85);
-  scarfKnot.position.set(-0.22, 0.35, 0.44);
-  bodyPivot.add(scarfKnot);
-
-  const scarfTailPivot = new THREE.Group();
-  scarfTailPivot.position.set(-0.24, 0.34, 0.45);
-  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.32, 0.06), matPurpleDeep);
-  scarfTail.position.set(-0.06, -0.14, 0.03);
-  scarfTail.rotation.set(-0.25, 0.2, 0.28);
-  scarfTailPivot.add(scarfTail);
-  bodyPivot.add(scarfTailPivot);
-
-  // ---- Wings (layered purple + lavender + crisp white tips) ----
+  // ---- Sculpted Layered 3D Wings (Front, Side, Back Cape Wrap!) ----
   const buildWing = (side: -1 | 1) => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.57, 0.22, 0.0);
+    pivot.position.set(side * 0.49, 0.24, -0.02);
 
-    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.285, 18, 16), matPurple);
-    outer.scale.set(0.55, 1.44, 0.92);
-    outer.position.set(side * 0.16, -0.26, 0.0);
-    outer.rotation.z = side * 0.28;
-    outer.castShadow = true;
-    pivot.add(outer);
+    // Core inner curved wing base to keep silhouettes solid from every angle
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), matPurpleSoft);
+    core.scale.set(0.54, 1.38, 1.15);
+    core.position.set(side * 0.16, -0.26, -0.04);
+    core.rotation.z = side * 0.34;
+    core.rotation.y = -side * 0.22;
+    core.castShadow = true;
+    pivot.add(core);
 
-    for (let i = 0; i < 3; i++) {
-      const tip = new THREE.Mesh(geoWingTip, i === 1 ? matWhite : matPurpleLight);
-      tip.scale.set(0.75, 1.0, 0.65);
-      tip.position.set(side * (0.18 + i * 0.045), -0.5 + i * 0.08, -0.04 + i * 0.06);
-      tip.rotation.z = side * (0.4 + i * 0.12);
-      tip.castShadow = true;
-      pivot.add(tip);
+    // Layer 1: Purple-to-lavender shoulder covert feathers (wrapping front-to-back!)
+    for (let i = 0; i < 4; i++) {
+      const f = i / 3;
+      const feather = new THREE.Mesh(geoShoulderFeather, matMantle);
+      const zOff = 0.16 - f * 0.44;
+      feather.position.set(side * (0.14 + Math.sin(f * Math.PI) * 0.08), -0.02 - f * 0.02, zOff);
+      feather.rotation.z = side * (0.48 - f * 0.16);
+      feather.rotation.y = side * (Math.PI / 2 + 0.55 - f * 1.15);
+      feather.castShadow = true;
+      pivot.add(feather);
     }
 
-    const whiteLayer = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 12), matWhite);
-    whiteLayer.scale.set(0.42, 0.85, 0.72);
-    whiteLayer.position.set(side * 0.13, -0.32, 0.08);
-    whiteLayer.rotation.z = side * 0.28;
-    pivot.add(whiteLayer);
+    // Layer 2: Crisp creamy-white scalloped mid-row feathers (Screenshots 1, 5, 6, 7!)
+    for (let i = 0; i < 4; i++) {
+      const f = i / 3;
+      const feather = new THREE.Mesh(geoMidWhiteFeather, matWhite);
+      const zOff = 0.2 - f * 0.5;
+      feather.position.set(
+        side * (0.2 + Math.sin(f * Math.PI) * 0.09),
+        -0.18 + Math.cos(f * Math.PI) * 0.04,
+        zOff,
+      );
+      feather.rotation.z = side * (0.58 - f * 0.22);
+      feather.rotation.y = side * (Math.PI / 2 + 0.62 - f * 1.25);
+      feather.castShadow = true;
+      pivot.add(feather);
+    }
+
+    // Layer 3: Plump violet-lavender gradient outer flight feathers fanning down & back!
+    for (let i = 0; i < 5; i++) {
+      const f = i / 4;
+      const feather = new THREE.Mesh(geoOuterFlightFeather, matWingTip);
+      const zOff = 0.18 - f * 0.56;
+      feather.position.set(side * (0.26 + Math.sin(f * Math.PI) * 0.1), -0.28 - f * 0.03, zOff);
+      feather.scale.set(1.0, 0.94 + Math.sin(f * Math.PI) * 0.18, 1.0);
+      feather.rotation.z = side * (0.64 - f * 0.28);
+      feather.rotation.y = side * (Math.PI / 2 + 0.65 - f * 1.38);
+      feather.castShadow = true;
+      pivot.add(feather);
+    }
 
     return pivot;
   };
@@ -470,214 +758,246 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const wingRight = buildWing(1);
   bodyPivot.add(wingLeft, wingRight);
 
-  // ---- Head Pivot ----
+  // ---- Head Pivot (large plump round owl head matching all 7 views) ----
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.93, 0.04);
+  headPivot.position.set(0, 0.9, 0.03);
   bodyPivot.add(headPivot);
 
-  // Main rounded clay head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.63, 32, 26), matPurple);
-  head.scale.set(1.09, 0.95, 0.96);
+  // Main rounded head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.635, 48, 36), matHeadPurple);
+  head.scale.set(1.1, 0.94, 0.96);
   head.castShadow = true;
   head.receiveShadow = true;
   headPivot.add(head);
 
-  // Fluffy cheek tufts on left/right
+  // Soft scalloped cheek tufts flanking left & right (curved slightly backward like Screenshot 6 & 7)
   for (const side of [-1, 1] as const) {
-    for (let i = 0; i < 3; i++) {
-      const tuft = new THREE.Mesh(geoCheekTuft, matPurpleLight);
-      tuft.rotation.z = -side * (1.28 + i * 0.16);
-      tuft.position.set(side * 0.63, 0.08 - i * 0.12, -0.04);
+    for (let i = 0; i < 5; i++) {
+      const f = i / 4;
+      const tuft = new THREE.Mesh(geoCheekTuft, i < 2 ? matPurpleSoft : matHeadPurple);
+      const angle = 0.35 - f * 0.85;
+      tuft.position.set(
+        side * (0.62 - Math.abs(f - 0.45) * 0.07),
+        0.22 - f * 0.42,
+        -0.02 - f * 0.09,
+      );
+      tuft.rotation.z = side * (1.28 + angle * 0.45);
+      tuft.rotation.y = -side * (0.28 + f * 0.14);
+      tuft.scale.setScalar(0.86 + Math.sin(f * Math.PI) * 0.2);
+      tuft.castShadow = true;
       headPivot.add(tuft);
     }
   }
 
-  // Heart-shaped white facial disc (two overlapping ovals + lower chin pad)
+  // Heart-shaped creamy-white facial mask (two rounded eye lobes + chin + crisp central forehead dip)
+  const geoDiscLobe = new THREE.SphereGeometry(0.39, 32, 26);
   for (const side of [-1, 1] as const) {
-    const disc = new THREE.Mesh(geoDiscHalf, matWhite);
-    disc.scale.set(1.0, 0.98, 0.42);
-    disc.position.set(side * 0.2, 0.015, 0.445);
-    headPivot.add(disc);
+    const lobe = new THREE.Mesh(geoDiscLobe, matWhite);
+    lobe.scale.set(1.0, 0.99, 0.44);
+    lobe.position.set(side * 0.21, 0.015, 0.45);
+    lobe.receiveShadow = true;
+    headPivot.add(lobe);
   }
-  const discBottom = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 16), matWhite);
-  discBottom.scale.set(1.16, 0.85, 0.36);
-  discBottom.position.set(0, -0.17, 0.455);
-  headPivot.add(discBottom);
+  const discChin = new THREE.Mesh(new THREE.SphereGeometry(0.34, 28, 20), matWhite);
+  discChin.scale.set(1.24, 0.86, 0.4);
+  discChin.position.set(0, -0.175, 0.455);
+  headPivot.add(discChin);
 
-  // Soft rosy blush cheeks
+  // Subtle purple widow's-peak feather chevron at top-center between the eyebrows!
+  const foreheadPeak = new THREE.Mesh(geoCheekTuft, matHeadPurple);
+  foreheadPeak.scale.set(0.95, 0.92, 0.85);
+  foreheadPeak.position.set(0, 0.41, 0.56);
+  foreheadPeak.rotation.x = -0.34;
+  headPivot.add(foreheadPeak);
+
+  // Airbrushed rosy cheek blush pads under lower outer glasses rims
   for (const side of [-1, 1] as const) {
     const blush = new THREE.Mesh(geoBlush, matBlush);
-    blush.scale.set(1.3, 0.72, 0.25);
-    blush.position.set(side * 0.37, -0.16, 0.565);
+    blush.position.set(side * 0.41, -0.15, 0.565);
+    blush.rotation.y = side * 0.46;
+    blush.rotation.x = 0.08;
     headPivot.add(blush);
   }
 
-  // ---- Eyes + Movable Pupils + Eyelids + Eyelashes + Happy Arcs ----
+  // ---- Glossy Eyes + Movable Pupils + Delicate Lashes + Eyelids + Happy Arcs ----
   const buildEye = (side: -1 | 1) => {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.23, 0.04, 0.535);
+    eyeGroup.position.set(side * 0.23, 0.04, 0.545);
 
-    const sclera = new THREE.Mesh(geoSclera, matWhite);
-    sclera.scale.set(1, 1, 0.52);
+    const sclera = new THREE.Mesh(geoSclera, matSclera);
+    sclera.scale.set(1.0, 1.03, 0.52);
     eyeGroup.add(sclera);
 
-    // Movable pupil group for live gaze tracking
+    // Movable iris/pupil group (with painted high-res glossy plum iris texture!)
     const pupilGroup = new THREE.Group();
-    pupilGroup.position.set(0, 0, 0.045);
-
-    const irisRing = new THREE.Mesh(geoIrisRing, matIrisRing);
-    irisRing.scale.set(1, 1, 0.45);
-    pupilGroup.add(irisRing);
-
-    const pupil = new THREE.Mesh(geoPupil, matIris);
-    pupil.scale.set(1, 1, 0.45);
-    pupil.position.z = 0.018;
-    pupilGroup.add(pupil);
-
-    const shineBig = new THREE.Mesh(geoShineBig, matShine);
-    shineBig.position.set(side * 0.04, 0.056, 0.068);
-    pupilGroup.add(shineBig);
-
-    const shineSmall = new THREE.Mesh(geoShineSmall, matShine);
-    shineSmall.position.set(-side * 0.042, -0.04, 0.066);
-    pupilGroup.add(shineSmall);
-
+    pupilGroup.position.set(0, 0, 0.104);
+    const iris = new THREE.Mesh(geoIris, matIris);
+    pupilGroup.add(iris);
     eyeGroup.add(pupilGroup);
 
-    // Eyelid (scales smoothly along Y for blinking)
-    const lid = new THREE.Mesh(geoLid, matPurple);
-    lid.scale.set(1.02, 0.1, 0.6);
+    // Dark-plum upper lash line hugging top rim of eye
+    const lashArc = new THREE.Mesh(geoLashArc, matDarkPlum);
+    lashArc.rotation.z = Math.PI * 0.14;
+    lashArc.position.set(0, 0.005, 0.095);
+
+    // Cute delicate outer flicked eyelash pair (Screenshots 1 & 4!)
+    const lashGroup = new THREE.Group();
+    lashGroup.add(lashArc);
+    for (let i = 0; i < 2; i++) {
+      const flick = new THREE.Mesh(geoLashFlick, matDarkPlum);
+      flick.position.set(side * (0.14 + i * 0.028), 0.12 - i * 0.045, 0.092);
+      flick.rotation.z = -side * (0.68 + i * 0.36);
+      lashGroup.add(flick);
+    }
+    eyeGroup.add(lashGroup);
+
+    // Eyelid (scales smoothly along Y for natural auto-blink)
+    const lid = new THREE.Mesh(geoLid, matHeadPurple);
+    lid.scale.set(1.02, 0.08, 0.6);
     lid.position.set(0, 0.12, 0.032);
     eyeGroup.add(lid);
 
-    // Cute outer upper eyelash accent matching official clay reference
-    const lash = new THREE.Mesh(geoLash, matIris);
-    lash.position.set(side * 0.145, 0.115, 0.09);
-    lash.rotation.z = -side * 0.72;
-    eyeGroup.add(lash);
-
     // Happy smiling arc eye (visible during Happy / Celebrate / Wink)
-    const arc = new THREE.Mesh(geoHappyArc, matIris);
+    const arc = new THREE.Mesh(geoHappyArc, matDarkPlum);
     arc.position.set(0, -0.02, 0.125);
     arc.visible = false;
     eyeGroup.add(arc);
 
     headPivot.add(eyeGroup);
-    return { eyeGroup, pupilGroup, lid, lash, arc };
+    return { eyeGroup, pupilGroup, lid, lashGroup, arc };
   };
   const leftEye = buildEye(-1);
   const rightEye = buildEye(1);
 
-  // Expressive eyebrows
-  const browLeft = new THREE.Mesh(geoBrow, matPurpleDeep);
-  browLeft.rotation.z = Math.PI / 2 - 0.12;
-  browLeft.position.set(-0.23, 0.29, 0.565);
-  const browRight = new THREE.Mesh(geoBrow, matPurpleDeep);
-  browRight.rotation.z = Math.PI / 2 + 0.12;
-  browRight.position.set(0.23, 0.29, 0.565);
+  // Expressive thin arched eyebrows floating neatly above the glasses rims
+  const browLeft = new THREE.Mesh(geoBrowArc, matPurpleDeep);
+  browLeft.rotation.z = Math.PI * 0.22 - 0.12;
+  browLeft.position.set(-0.23, 0.25, 0.59);
+  const browRight = new THREE.Mesh(geoBrowArc, matPurpleDeep);
+  browRight.rotation.z = Math.PI * 0.22 + 0.12;
+  browRight.position.set(0.23, 0.25, 0.59);
   headPivot.add(browLeft, browRight);
 
-  // ---- Round Purple Glasses ----
+  // ---- Deep Dark-Purple Round Glasses with Hinges & Straight Temple Arms ----
   const glasses = new THREE.Group();
-  glasses.position.set(0, 0.04, 0.635);
+  glasses.position.set(0, 0.035, 0.655);
   for (const side of [-1, 1] as const) {
     const rim = new THREE.Mesh(geoRim, matGlassesFrame);
-    rim.position.set(side * 0.245, 0, 0);
+    rim.position.set(side * 0.246, 0, 0);
     glasses.add(rim);
 
     const lens = new THREE.Mesh(geoLens, matGlassLens);
-    lens.position.set(side * 0.245, 0, 0.004);
+    lens.position.set(side * 0.246, 0, 0.004);
     glasses.add(lens);
 
+    // Hinge block on outer rim
+    const hinge = new THREE.Mesh(geoHinge, matGlassesFrame);
+    hinge.position.set(side * 0.505, 0.015, -0.01);
+    glasses.add(hinge);
+
+    // Straight flat temple arm running cleanly into cheek feathers (Screenshots 5 & 7!)
     const temple = new THREE.Mesh(geoTemple, matGlassesFrame);
-    temple.position.set(side * 0.5, 0.01, -0.2);
-    temple.rotation.y = side * 0.22;
+    temple.position.set(side * 0.545, 0.015, -0.23);
+    temple.rotation.y = side * 0.16;
     glasses.add(temple);
   }
   const bridge = new THREE.Mesh(
-    new THREE.TorusGeometry(0.06, 0.02, 10, 16, Math.PI),
+    new THREE.TorusGeometry(0.056, 0.019, 10, 18, Math.PI),
     matGlassesFrame,
   );
-  bridge.position.set(0, 0.02, 0.002);
+  bridge.position.set(0, 0.025, 0.004);
   glasses.add(bridge);
   headPivot.add(glasses);
 
-  // ---- Articulated Two-Part Beak (lip-sync!) ----
-  const beakUpper = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.21, 16), matBeak);
-  beakUpper.rotation.x = Math.PI / 2 + 0.15;
-  beakUpper.position.set(0, -0.068, 0.655);
+  // ---- Articulated Two-Part Golden-Orange Beak + Coral Tongue ----
+  const beakUpper = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.22, 20), matBeakUpper);
+  beakUpper.scale.set(1.08, 1.0, 0.85);
+  beakUpper.rotation.x = Math.PI / 2 + 0.14;
+  beakUpper.position.set(0, -0.068, 0.665);
   beakUpper.castShadow = true;
   headPivot.add(beakUpper);
 
-  const beakLower = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.16, 16), matBeakDark);
+  const beakLower = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.165, 20), matBeakLower);
+  beakLower.scale.set(0.95, 1.0, 0.78);
   beakLower.rotation.x = Math.PI / 2 + 0.52;
-  beakLower.position.set(0, -0.142, 0.625);
+  beakLower.position.set(0, -0.148, 0.625);
   headPivot.add(beakLower);
 
-  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), matTongue);
-  tongue.scale.set(1.0, 0.45, 0.85);
-  tongue.position.set(0, 0.01, -0.02);
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), matTongue);
+  tongue.scale.set(1.02, 0.52, 0.92);
+  tongue.position.set(0, 0.015, -0.018);
   beakLower.add(tongue);
 
-  // ---- Graduation Cap & Swinging Gold Tassel ----
+  // ---- Graduation Cap (tilted upward in front!) & Ribbed Sculpted Gold Tassel ----
   const capGroup = new THREE.Group();
-  capGroup.position.set(0, 0.49, -0.02);
-  capGroup.rotation.set(-0.08, 0.04, 0.06);
+  capGroup.position.set(0, 0.45, -0.04);
+  capGroup.rotation.set(-0.18, 0.08, 0.04);
 
-  const skullcap = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.22, 32), matPurpleDeep);
+  const skullcap = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.54, 0.24, 38), matPurpleDeep);
+  skullcap.position.y = 0.02;
   skullcap.castShadow = true;
+  skullcap.receiveShadow = true;
   capGroup.add(skullcap);
 
-  const boardShape = new THREE.Shape();
-  const hs = 0.59;
-  boardShape.moveTo(-hs, -hs);
-  boardShape.lineTo(hs, -hs);
-  boardShape.lineTo(hs, hs);
-  boardShape.lineTo(-hs, hs);
-  boardShape.closePath();
-  const boardGeo = new THREE.ExtrudeGeometry(boardShape, {
-    depth: 0.06,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.02,
-    bevelSegments: 3,
-  });
-  boardGeo.center();
-  const board = new THREE.Mesh(boardGeo, matPurple);
+  const boardGeo = createRoundedSquareBoardGeometry(1.16, 0.09, 0.065);
+  const board = new THREE.Mesh(boardGeo, matCapBoard);
   board.rotation.x = Math.PI / 2;
   board.rotation.z = Math.PI / 4;
-  board.position.y = 0.14;
+  board.position.y = 0.17;
   board.castShadow = true;
+  board.receiveShadow = true;
   capGroup.add(board);
 
-  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 12), matGold);
-  capButton.scale.set(1, 0.6, 1);
-  capButton.position.y = 0.19;
+  // Top gold button
+  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), matGoldRich);
+  capButton.scale.set(1.05, 0.55, 1.05);
+  capButton.position.y = 0.22;
   capGroup.add(capButton);
 
+  // Thick curved gold cord draping smoothly over the left rim (viewer's left!)
   const cordCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.19, 0),
-    new THREE.Vector3(-0.34, 0.19, 0.12),
-    new THREE.Vector3(-0.62, 0.15, 0.18),
+    new THREE.Vector3(-0.08, 0.22, 0.0),
+    new THREE.Vector3(-0.34, 0.22, 0.06),
+    new THREE.Vector3(-0.61, 0.18, 0.11),
+    new THREE.Vector3(-0.67, 0.07, 0.13),
   ]);
-  const cord = new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 16, 0.02, 8, false), matGold);
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(cordCurve, 22, 0.032, 10, false), matGold);
+  cord.castShadow = true;
   capGroup.add(cord);
 
+  // Sculpted ribbed golden tassel pivot (matches Screenshots 1 & 7!)
   const tasselPivot = new THREE.Group();
-  tasselPivot.position.set(-0.62, 0.15, 0.18);
-  const tasselDrop = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.28, 8), matGold);
-  tasselDrop.position.y = -0.14;
+  tasselPivot.position.set(-0.67, 0.07, 0.13);
+
+  const tasselDrop = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.18, 10), matGold);
+  tasselDrop.position.y = -0.09;
+  tasselDrop.castShadow = true;
   tasselPivot.add(tasselDrop);
-  const tasselBall = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), matGold);
-  tasselBall.position.y = -0.28;
-  tasselPivot.add(tasselBall);
-  const tasselBell = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 16), matGold);
-  tasselBell.position.y = -0.4;
-  tasselPivot.add(tasselBell);
+
+  const tasselRing = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.018, 10, 18), matGoldRich);
+  tasselRing.rotation.x = Math.PI / 2;
+  tasselRing.position.y = -0.18;
+  tasselPivot.add(tasselRing);
+
+  const tasselCore = new THREE.Mesh(new THREE.ConeGeometry(0.096, 0.26, 16), matGold);
+  tasselCore.position.y = -0.32;
+  tasselCore.castShadow = true;
+  tasselPivot.add(tasselCore);
+
+  // 8 sculpted golden tassel strands around the bell
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const strand = new THREE.Mesh(geoTasselStrand, i % 2 === 0 ? matGold : matGoldRich);
+    strand.position.set(Math.cos(a) * 0.056, -0.31, Math.sin(a) * 0.056);
+    strand.rotation.z = Math.cos(a) * 0.2;
+    strand.rotation.x = -Math.sin(a) * 0.2;
+    strand.castShadow = true;
+    tasselPivot.add(strand);
+  }
   capGroup.add(tasselPivot);
   headPivot.add(capGroup);
 
-  // ---- Context Props Matching the Official Reference Sheet ----
+  // ---- Context Props for Educational States ----
   const propBook = new THREE.Group();
   propBook.position.set(0, -0.05, 0.72);
   propBook.rotation.x = -0.48;
@@ -693,7 +1013,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const coverR = new THREE.Mesh(geoBookCover, matBookR);
   coverR.position.set(0.24, 0, 0);
   coverR.rotation.y = -0.28;
-  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.56, 12), matGold);
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.56, 12), matGoldRich);
   propBook.add(coverL, coverR, spine);
   propBook.visible = false;
   bodyPivot.add(propBook);
@@ -707,7 +1027,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     bevelSegments: 2,
   });
   starGeo.center();
-  const starMesh = new THREE.Mesh(starGeo, matGold);
+  const starMesh = new THREE.Mesh(starGeo, matGoldRich);
   starMesh.castShadow = true;
   propStar.add(starMesh);
   propStar.position.set(0.55, 0.12, 0.52);
@@ -731,11 +1051,11 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
       ],
       24,
     ),
-    matGold,
+    matGoldRich,
   );
   propTrophy.add(cup);
   for (const s of [-1, 1] as const) {
-    const handle = new THREE.Mesh(geoTrophyHandle, matGold);
+    const handle = new THREE.Mesh(geoTrophyHandle, matGoldRich);
     handle.rotation.z = s === 1 ? -Math.PI / 2 : Math.PI / 2;
     handle.position.set(s * 0.2, 0.39, 0);
     propTrophy.add(handle);
@@ -751,7 +1071,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     const cupOuter = new THREE.Mesh(geoHpCup, matPurpleDeep);
     cupOuter.rotation.z = Math.PI / 2;
     cupOuter.position.set(s * 0.67, 0.02, 0);
-    const cushion = new THREE.Mesh(geoHpCushion, matPurpleLight);
+    const cushion = new THREE.Mesh(geoHpCushion, matPurpleSoft);
     cushion.rotation.y = Math.PI / 2;
     cushion.position.set(s * 0.6, 0.02, 0);
     propHeadphones.add(cupOuter, cushion);
@@ -766,7 +1086,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   });
   miniStarGeo.center();
   for (let i = 0; i < 6; i++) {
-    const ms = new THREE.Mesh(miniStarGeo, matGold);
+    const ms = new THREE.Mesh(miniStarGeo, matGoldRich);
     const angle = (i / 6) * Math.PI * 2;
     ms.position.set(
       Math.cos(angle) * 1.15,
@@ -796,14 +1116,13 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     pupilRight: rightEye.pupilGroup,
     browLeft,
     browRight,
-    lashLeft: leftEye.lash,
-    lashRight: rightEye.lash,
+    lashGroupLeft: leftEye.lashGroup,
+    lashGroupRight: rightEye.lashGroup,
     happyArcLeft: leftEye.arc,
     happyArcRight: rightEye.arc,
     tasselPivot,
     tailGroup,
-    satchelPivot,
-    scarfTailPivot,
+    scarfCollarPivot,
     propBook,
     propStar,
     propTrophy,
@@ -901,8 +1220,8 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       const height = Math.max(container.clientHeight, 260);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0xf4effd);
-      scene.fog = new THREE.Fog(0xf4effd, 7.5, 16);
+      scene.background = new THREE.Color(0xf3eefb);
+      scene.fog = new THREE.Fog(0xf3eefb, 8.0, 17);
 
       const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
       camera.position.copy(_defaultCamPos);
@@ -913,25 +1232,25 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.06;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       container.appendChild(renderer.domElement);
 
-      // Studio PBR environment reflections (gold tassel, trophy, glasses clearcoat)
+      // Studio PBR environment reflections
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envTarget.texture;
       pmremGenerator.dispose();
 
-      // Balanced warm/cool 3-point lighting rig
-      const hemi = new THREE.HemisphereLight(0xf6f0ff, 0xd9c2f0, 1.08);
+      // Soft studio clay 3-point lighting rig (matching Meshy preview warmth + crisp rim)
+      const hemi = new THREE.HemisphereLight(0xfaf6ff, 0xdcc7f2, 1.15);
       scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xfff6e5, 2.05);
-      keyLight.position.set(3.2, 5.4, 4.5);
+      const keyLight = new THREE.DirectionalLight(0xfff5e6, 2.0);
+      keyLight.position.set(3.4, 5.2, 4.6);
       keyLight.castShadow = !isSoftwareGl;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
@@ -944,14 +1263,14 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       keyLight.shadow.normalBias = 0.02;
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0xc9b1ff, 0.95);
+      const rimLight = new THREE.DirectionalLight(0xd1b8ff, 1.05);
       rimLight.position.set(-3.4, 3.0, -3.5);
       scene.add(rimLight);
 
-      // Soft pastel studio pedestal & radial contact shadow
+      // Soft circular studio floor & contact shadow
       const floor = new THREE.Mesh(
         new THREE.CircleGeometry(6.5, 48),
-        new THREE.MeshStandardMaterial({ color: 0xebe3fa, roughness: 0.96, metalness: 0.0 }),
+        new THREE.MeshStandardMaterial({ color: 0xeae2f8, roughness: 0.96, metalness: 0.0 }),
       );
       floor.rotation.x = -Math.PI / 2;
       floor.receiveShadow = true;
@@ -960,9 +1279,9 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       const stageRing = new THREE.Mesh(
         new THREE.RingGeometry(1.12, 1.2, 48),
         new THREE.MeshBasicMaterial({
-          color: 0xd3bdf5,
+          color: 0xd0baf4,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.6,
           side: THREE.DoubleSide,
         }),
       );
@@ -988,10 +1307,11 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       controls.enablePan = false;
       controls.enabled = interactive;
       controls.target.copy(_defaultTarget);
-      controls.minDistance = 3.2;
-      controls.maxDistance = 7.5;
-      controls.minPolarAngle = Math.PI * 0.22;
-      controls.maxPolarAngle = Math.PI * 0.52;
+      controls.minDistance = 2.8;
+      controls.maxDistance = 7.6;
+      // Allow crisp 360° top, front, side, and back inspection
+      controls.minPolarAngle = Math.PI * 0.06;
+      controls.maxPolarAngle = Math.PI * 0.56;
       controls.update();
 
       resetCameraFnRef.current = () => {
@@ -1012,7 +1332,6 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       let nextBlinkAt = 2.4;
       let blinkAmount = 0;
 
-      // Passive pointer gaze tracking (desktop hover only, zero allocations)
       const handlePointerMove = (e: PointerEvent) => {
         if (isSoftwareGl || !container) return;
         const rect = container.getBoundingClientRect();
@@ -1072,7 +1391,7 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
             ? isSpeakingOverride || active === "speaking"
             : propSpeakingRef.current || globalSpeakingRef.current || active === "speaking";
 
-        // Auto-return transient emotion states smoothly to idle once finished (paused while talking)
+        // Smooth return of transient states to idle (paused while speaking)
         stateElapsedRef.current += dt;
         const transientLimit = TRANSIENT_STATE_DURATIONS[active];
         if (
@@ -1095,33 +1414,31 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
         }
         blinkAmount = THREE.MathUtils.damp(blinkAmount, 0, 15, dt);
 
-        // Pointer look offset (gentle & subtle)
         const gazeX = pointerRef.current.active ? pointerRef.current.x : 0;
         const gazeY = pointerRef.current.active ? pointerRef.current.y : 0;
 
-        // Base targets per state (all 16 states)
-        let bodyY = 0.72 + Math.sin(t * 2.1) * 0.022;
-        let bodyScaleY = 1 + Math.sin(t * 2.1) * 0.018;
-        let bodyRotZ = Math.sin(t * 1.1) * 0.022;
+        let bodyY = 0.7 + Math.sin(t * 2.1) * 0.02;
+        let bodyScaleY = 1 + Math.sin(t * 2.1) * 0.016;
+        let bodyRotZ = Math.sin(t * 1.1) * 0.02;
         let headRotX = 0.02 - gazeY * 0.07;
-        let headRotY = Math.sin(t * 0.85) * 0.055 + gazeX * 0.14;
-        let headRotZ = Math.sin(t * 1.2) * 0.028;
-        let wingLZ = 0.14 + Math.sin(t * 2.1) * 0.035;
+        let headRotY = Math.sin(t * 0.85) * 0.05 + gazeX * 0.14;
+        let headRotZ = Math.sin(t * 1.2) * 0.025;
+        let wingLZ = 0.08 + Math.sin(t * 2.1) * 0.03;
         let wingLX = 0;
-        let wingRZ = -0.14 - Math.sin(t * 2.1) * 0.035;
+        let wingRZ = -0.08 - Math.sin(t * 2.1) * 0.03;
         let wingRX = 0;
-        let footLY = 0.07;
-        let footRY = 0.07;
+        let footLY = 0.0;
+        let footRY = 0.0;
         let footLRotX = 0;
         let footRRotX = 0;
         let browAngle = 0.12;
-        let browY = 0.29;
+        let browY = 0.25;
         let useHappyEyes = false;
         let winkRight = false;
         let forceLid = blinkAmount * 0.94;
         let eyeScale = 1.0;
-        let pupilOffsetX = gazeX * 0.028;
-        let pupilOffsetY = gazeY * 0.022;
+        let pupilOffsetX = gazeX * 0.026;
+        let pupilOffsetY = gazeY * 0.02;
 
         // Context props
         rig.propBook.visible = active === "reading" || active === "writing";
@@ -1132,142 +1449,141 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
 
         switch (active) {
           case "greeting":
-            wingRZ = -1.65 + Math.sin(t * 9.5) * 0.35;
+            wingRZ = -1.55 + Math.sin(t * 9.5) * 0.32;
             headRotZ = -0.09;
             bodyY += Math.abs(Math.sin(t * 4.2)) * 0.04;
-            footRY = 0.07 + Math.max(0, Math.sin(t * 4.2)) * 0.04;
+            footRY = Math.max(0, Math.sin(t * 4.2)) * 0.04;
             footRRotX = Math.max(0, Math.sin(t * 4.2)) * -0.16;
             break;
           case "happy":
             useHappyEyes = true;
             bodyY += Math.abs(Math.sin(t * 5.2)) * 0.075;
-            wingLZ = 0.65 + Math.sin(t * 6.5) * 0.18;
-            wingRZ = -0.65 - Math.sin(t * 6.5) * 0.18;
-            footLY = 0.07 + Math.max(0, Math.sin(t * 5.2)) * 0.055;
-            footRY = 0.07 + Math.max(0, -Math.sin(t * 5.2)) * 0.055;
-            browY = 0.32;
+            wingLZ = 0.58 + Math.sin(t * 6.5) * 0.18;
+            wingRZ = -0.58 - Math.sin(t * 6.5) * 0.18;
+            footLY = Math.max(0, Math.sin(t * 5.2)) * 0.055;
+            footRY = Math.max(0, -Math.sin(t * 5.2)) * 0.055;
+            browY = 0.29;
             break;
           case "thinking":
             headRotZ = 0.16;
             headRotY = 0.16 + Math.sin(t * 1.2) * 0.08;
-            wingRZ = -1.25;
+            wingRZ = -1.2;
             wingRX = -0.58;
             browAngle = -0.22;
-            browY = 0.32;
-            pupilOffsetX = 0.032;
-            pupilOffsetY = 0.032;
+            browY = 0.285;
+            pupilOffsetX = 0.03;
+            pupilOffsetY = 0.03;
             break;
           case "excited":
             bodyY += Math.abs(Math.sin(t * 8.5)) * 0.13;
-            wingLZ = 1.35 + Math.sin(t * 11) * 0.25;
-            wingRZ = -1.35 - Math.sin(t * 11) * 0.25;
-            footLY = 0.07 + Math.abs(Math.sin(t * 8.5)) * 0.08;
-            footRY = 0.07 + Math.abs(Math.sin(t * 8.5)) * 0.08;
+            wingLZ = 1.25 + Math.sin(t * 11) * 0.22;
+            wingRZ = -1.25 - Math.sin(t * 11) * 0.22;
+            footLY = Math.abs(Math.sin(t * 8.5)) * 0.08;
+            footRY = Math.abs(Math.sin(t * 8.5)) * 0.08;
             footLRotX = -0.15;
             footRRotX = -0.15;
-            eyeScale = 1.12;
-            browY = 0.34;
+            eyeScale = 1.1;
+            browY = 0.3;
             winkRight = Math.sin(t * 2.5) > 0.72;
             break;
           case "surprised":
-            eyeScale = 1.18;
-            browY = 0.36;
+            eyeScale = 1.16;
+            browY = 0.33;
             browAngle = 0.0;
-            wingLZ = 0.9;
-            wingRZ = -0.9;
+            wingLZ = 0.85;
+            wingRZ = -0.85;
             bodyScaleY = 1.06;
             bodyY += 0.03;
-            footLRotX = 0.1;
-            footRRotX = 0.1;
+            footLRotX = 0.08;
+            footRRotX = 0.08;
             break;
           case "encouraging":
             headRotZ = -0.08 + Math.sin(t * 2.5) * 0.05;
             winkRight = true;
-            wingRZ = -0.95;
+            wingRZ = -0.9;
             wingRX = -0.35;
-            browY = 0.31;
-            footLY = 0.07 + Math.max(0, Math.sin(t * 3.0)) * 0.025;
+            browY = 0.28;
+            footLY = Math.max(0, Math.sin(t * 3.0)) * 0.025;
             break;
           case "incorrect":
             headRotZ = -0.14;
             headRotY = Math.sin(t * 4.5) * 0.11;
             browAngle = -0.3;
-            browY = 0.27;
-            wingLZ = 0.06;
-            wingRZ = -0.06;
+            browY = 0.23;
+            wingLZ = 0.04;
+            wingRZ = -0.04;
             bodyScaleY = 0.96;
             pupilOffsetY = -0.015;
             break;
           case "hint":
             headRotZ = 0.12;
-            wingLZ = 1.25 + Math.sin(t * 4.8) * 0.14;
+            wingLZ = 1.18 + Math.sin(t * 4.8) * 0.14;
             wingLX = -0.28;
-            browY = 0.33;
+            browY = 0.295;
             browAngle = 0.05;
-            pupilOffsetX = -0.028;
+            pupilOffsetX = -0.026;
             break;
           case "celebrate":
             useHappyEyes = true;
             bodyY += Math.abs(Math.sin(t * 6.8)) * 0.14;
             bodyRotZ = Math.sin(t * 3.4) * 0.08;
-            wingLZ = 1.42;
-            wingRZ = -1.6 + Math.sin(t * 10.5) * 0.3;
-            footLY = 0.07 + Math.max(0, Math.sin(t * 6.8)) * 0.095;
-            footRY = 0.07 + Math.max(0, -Math.sin(t * 6.8)) * 0.095;
-            footLRotX = -0.22;
-            footRRotX = -0.12;
+            wingLZ = 1.35;
+            wingRZ = -1.52 + Math.sin(t * 10.5) * 0.28;
+            footLY = Math.max(0, Math.sin(t * 6.8)) * 0.09;
+            footRY = Math.max(0, -Math.sin(t * 6.8)) * 0.09;
+            footLRotX = -0.2;
+            footRRotX = -0.1;
             break;
           case "reading":
-            headRotX = 0.26 + Math.sin(t * 1.4) * 0.04;
+            headRotX = 0.24 + Math.sin(t * 1.4) * 0.04;
             headRotY = Math.sin(t * 1.8) * 0.12;
-            wingLX = -0.62;
-            wingRX = -0.62;
-            wingLZ = 0.42;
-            wingRZ = -0.42;
+            wingLX = -0.6;
+            wingRX = -0.6;
+            wingLZ = 0.36;
+            wingRZ = -0.36;
             pupilOffsetX = Math.sin(t * 2.2) * 0.024;
-            pupilOffsetY = -0.028;
+            pupilOffsetY = -0.024;
             break;
           case "listening":
-            forceLid = 0.85;
+            forceLid = 0.86;
             headRotZ = Math.sin(t * 2.2) * 0.1;
             headRotX = 0.05;
             wingLX = -0.38;
             wingRX = -0.38;
-            wingLZ = 0.65;
-            wingRZ = -0.65;
+            wingLZ = 0.6;
+            wingRZ = -0.6;
             footRRotX = Math.sin(t * 5.2) * 0.12;
             break;
           case "speaking":
             headRotX = Math.sin(t * 5.2) * 0.05;
-            wingLZ = 0.42 + Math.sin(t * 4.8) * 0.14;
-            wingRZ = -0.42 - Math.sin(t * 4.8) * 0.14;
+            wingLZ = 0.36 + Math.sin(t * 4.8) * 0.14;
+            wingRZ = -0.36 - Math.sin(t * 4.8) * 0.14;
             break;
           case "teaching":
-            wingRZ = -1.38 + Math.sin(t * 3.6) * 0.18;
+            wingRZ = -1.32 + Math.sin(t * 3.6) * 0.18;
             wingRX = -0.35;
             headRotY = -0.08 + Math.sin(t * 1.6) * 0.08;
-            browY = 0.32;
+            browY = 0.285;
             break;
           case "writing":
             headRotX = 0.22;
-            wingRX = -0.65;
-            wingRZ = -0.5 + Math.sin(t * 6.0) * 0.16;
+            wingRX = -0.62;
+            wingRZ = -0.45 + Math.sin(t * 6.0) * 0.16;
             wingLX = -0.45;
-            wingLZ = 0.38;
-            pupilOffsetY = -0.026;
+            wingLZ = 0.34;
+            pupilOffsetY = -0.022;
             break;
           case "goodbye":
-            wingLZ = 1.65 + Math.sin(t * 8.0) * 0.35;
+            wingLZ = 1.55 + Math.sin(t * 8.0) * 0.32;
             headRotZ = 0.1;
             bodyRotZ = Math.sin(t * 3.0) * 0.05;
-            footLY = 0.07 + Math.max(0, Math.sin(t * 3.0)) * 0.035;
+            footLY = Math.max(0, Math.sin(t * 3.0)) * 0.035;
             break;
           case "idle":
           default:
             break;
         }
 
-        // Smooth exponential damping across all joints
         const d = 8.5;
         rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, bodyY, d, dt);
         rig.bodyPivot.scale.y = THREE.MathUtils.damp(rig.bodyPivot.scale.y, bodyScaleY, d, dt);
@@ -1294,24 +1610,23 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
 
         rig.browLeft.rotation.z = THREE.MathUtils.damp(
           rig.browLeft.rotation.z,
-          Math.PI / 2 - browAngle,
+          Math.PI * 0.22 - browAngle,
           d,
           dt,
         );
         rig.browRight.rotation.z = THREE.MathUtils.damp(
           rig.browRight.rotation.z,
-          Math.PI / 2 + browAngle,
+          Math.PI * 0.22 + browAngle,
           d,
           dt,
         );
         rig.browLeft.position.y = THREE.MathUtils.damp(rig.browLeft.position.y, browY, d, dt);
         rig.browRight.position.y = THREE.MathUtils.damp(rig.browRight.position.y, browY, d, dt);
 
-        // Eyes, gaze pupils, eyelashes, happy arcs & wink
         rig.happyArcLeft.visible = useHappyEyes;
         rig.happyArcRight.visible = useHappyEyes || winkRight;
-        rig.lashLeft.visible = !useHappyEyes;
-        rig.lashRight.visible = !useHappyEyes && !winkRight;
+        rig.lashGroupLeft.visible = !useHappyEyes;
+        rig.lashGroupRight.visible = !useHappyEyes && !winkRight;
         rig.pupilLeft.position.x = THREE.MathUtils.damp(
           rig.pupilLeft.position.x,
           pupilOffsetX,
@@ -1338,13 +1653,13 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
         );
         rig.lidLeft.scale.y = THREE.MathUtils.damp(
           rig.lidLeft.scale.y,
-          useHappyEyes ? 0.01 : Math.max(0.1, forceLid),
+          useHappyEyes ? 0.01 : Math.max(0.08, forceLid),
           18,
           dt,
         );
         rig.lidRight.scale.y = THREE.MathUtils.damp(
           rig.lidRight.scale.y,
-          useHappyEyes || winkRight ? 0.01 : Math.max(0.1, forceLid),
+          useHappyEyes || winkRight ? 0.01 : Math.max(0.08, forceLid),
           18,
           dt,
         );
@@ -1361,24 +1676,24 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
           : active === "surprised"
             ? 0.42
             : active === "happy" || active === "celebrate" || active === "greeting"
-              ? 0.2
-              : 0.0;
+              ? 0.22
+              : 0.08;
         rig.beakLower.rotation.x = THREE.MathUtils.damp(
           rig.beakLower.rotation.x,
-          Math.PI / 2 + 0.34 + beakOpen,
+          Math.PI / 2 + 0.36 + beakOpen,
           20,
           dt,
         );
         rig.beakUpper.rotation.x = THREE.MathUtils.damp(
           rig.beakUpper.rotation.x,
-          Math.PI / 2 + 0.14 - beakOpen * 0.22,
+          Math.PI / 2 + 0.14 - beakOpen * 0.2,
           20,
           dt,
         );
 
-        // Secondary motion: tassel pendulum, tail wag, satchel & scarf flutter
+        // Secondary motion: tassel pendulum, tail wag & gentle scarf bounce
         const tasselTargetZ =
-          Math.sin(t * 2.8) * 0.14 + bodyRotZ * -1.4 - rig.headPivot.rotation.z * 0.65;
+          Math.sin(t * 2.8) * 0.12 + bodyRotZ * -1.35 - rig.headPivot.rotation.z * 0.6;
         rig.tasselPivot.rotation.z = THREE.MathUtils.damp(
           rig.tasselPivot.rotation.z,
           tasselTargetZ,
@@ -1387,25 +1702,18 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
         );
         rig.tasselPivot.rotation.x = THREE.MathUtils.damp(
           rig.tasselPivot.rotation.x,
-          Math.sin(t * 2.2) * 0.06,
+          Math.sin(t * 2.2) * 0.05,
           7,
           dt,
         );
-        rig.tailGroup.rotation.y = Math.sin(t * 2.4) * 0.12;
-        rig.satchelPivot.rotation.z = THREE.MathUtils.damp(
-          rig.satchelPivot.rotation.z,
-          -0.08 - bodyRotZ * 1.15 + Math.sin(t * 2.6) * 0.04,
-          7,
-          dt,
-        );
-        rig.scarfTailPivot.rotation.z = THREE.MathUtils.damp(
-          rig.scarfTailPivot.rotation.z,
-          Math.sin(t * 3.1) * 0.08 - bodyRotZ * 0.85,
-          7,
+        rig.tailGroup.rotation.y = Math.sin(t * 2.4) * 0.1;
+        rig.scarfCollarPivot.rotation.z = THREE.MathUtils.damp(
+          rig.scarfCollarPivot.rotation.z,
+          -bodyRotZ * 0.4,
+          8,
           dt,
         );
 
-        // Floating props gentle spin
         if (rig.propStar.visible) {
           rig.propStar.rotation.y = t * 1.4;
           rig.propStar.position.y = 0.14 + Math.sin(t * 3.2) * 0.06;
@@ -1418,8 +1726,7 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
           }
         }
 
-        // Ground contact shadow responds to vertical bounce
-        const shadowScale = 1.0 - (bodyY - 0.72) * 0.75;
+        const shadowScale = 1.0 - (bodyY - 0.7) * 0.75;
         _shadowScaleVec.set(shadowScale, shadowScale, shadowScale);
         contactShadow.scale.lerp(_shadowScaleVec, 0.2);
       }
@@ -1473,6 +1780,12 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
         const disposedGeos = new Set<THREE.BufferGeometry>();
         const disposedMats = new Set<THREE.Material>();
         const disposedTex = new Set<THREE.Texture>();
+        const tryDisposeTex = (tex: unknown) => {
+          if (tex instanceof THREE.Texture && !disposedTex.has(tex)) {
+            disposedTex.add(tex);
+            tex.dispose();
+          }
+        };
         scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
             if (!disposedGeos.has(obj.geometry)) {
@@ -1483,16 +1796,14 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
             for (const m of mats) {
               if (!disposedMats.has(m)) {
                 disposedMats.add(m);
-                if ("map" in m && m.map instanceof THREE.Texture && !disposedTex.has(m.map)) {
-                  disposedTex.add(m.map);
-                  m.map.dispose();
-                }
+                if ("map" in m) tryDisposeTex(m.map);
+                if ("bumpMap" in m) tryDisposeTex(m.bumpMap);
                 m.dispose();
               }
             }
           }
         });
-        if (!disposedTex.has(shadowTex)) shadowTex.dispose();
+        tryDisposeTex(shadowTex);
         envTarget.dispose();
         renderer.dispose();
         if (renderer.domElement.parentElement === container) {
@@ -1516,7 +1827,7 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
         >
           <img
             src={NOOR_SHEET_REF}
-            alt="الورقة المرجعية الرسمية لشخصية نور"
+            alt="المرجع ثلاثي الأبعاد الرسمي لشخصية نور"
             className="max-h-48 w-auto rounded-2xl object-contain shadow-soft"
           />
           <p className="font-display text-base font-bold text-primary">
