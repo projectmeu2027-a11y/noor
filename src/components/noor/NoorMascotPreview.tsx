@@ -35,6 +35,7 @@ import {
 } from "@/lib/audio";
 import { getNoorStateSpec, NOOR_STATES, type NoorState } from "@/lib/noor-states";
 
+const OFFICIAL_REF_HERO = "/assets/aistudio/8371ac85-8ec9-4793-816b-236f34ea7b5a_bc909f91.png";
 const OFFICIAL_REF_CLAY =
   "/assets/aistudio/image_b5018841-6dc7-4715-8211-e8be4af4c158_0.png_6fe93135.webp";
 const OFFICIAL_REF_SHEET = "/assets/aistudio/WhatsApp_Image_2026-12-05_at_9.02.50_PM_477d9ccf.jpeg";
@@ -340,7 +341,17 @@ export function NoorMascotPreview() {
               الصورتان المرجعيتان لشخصية نور
             </h2>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <figure className="overflow-hidden rounded-2xl border border-border bg-secondary/30 p-2">
+              <img
+                src={OFFICIAL_REF_HERO}
+                alt="الصورة المرجعية التفصيلية المعتمدة لشخصية نور ثلاثية الأبعاد"
+                className="aspect-square w-full rounded-xl object-cover"
+              />
+              <figcaption className="mt-2 text-center text-xs font-bold text-muted-foreground">
+                المرجع التفصيلي (3D)
+              </figcaption>
+            </figure>
             <figure className="overflow-hidden rounded-2xl border border-border bg-secondary/30 p-2">
               <img
                 src={OFFICIAL_REF_CLAY}
@@ -348,7 +359,7 @@ export function NoorMascotPreview() {
                 className="aspect-square w-full rounded-xl object-cover"
               />
               <figcaption className="mt-2 text-center text-xs font-bold text-muted-foreground">
-                تعبيرات الوجه الأربعة (مرجع 3D)
+                تعبيرات الوجه الأربعة
               </figcaption>
             </figure>
             <figure className="overflow-hidden rounded-2xl border border-border bg-secondary/30 p-2">
@@ -358,7 +369,7 @@ export function NoorMascotPreview() {
                 className="aspect-square w-full rounded-xl object-cover"
               />
               <figcaption className="mt-2 text-center text-xs font-bold text-muted-foreground">
-                ورقة التصميم والحقيبة والوضعيات
+                ورقة التصميم والوضعيات
               </figcaption>
             </figure>
           </div>
