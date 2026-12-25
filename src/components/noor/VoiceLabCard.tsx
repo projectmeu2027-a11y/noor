@@ -30,13 +30,14 @@ export function VoiceLabCard() {
   );
   const [checkingKey, setCheckingKey] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
-  const supported = isSpeechSupported();
+  const [supported, setSupported] = useState(false);
 
   function refreshVoices() {
     setVoices(listArabicVoices());
   }
 
   useEffect(() => {
+    setSupported(isSpeechSupported());
     setPrefs(getAudioPreferences());
     setNeuralStatus(getNeuralTtsStatus());
     refreshVoices();

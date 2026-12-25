@@ -44,8 +44,8 @@ const TRANSIENT_STATE_DURATIONS: Partial<Record<NoorState, number>> = {
 
 // Pre-allocated scratch vectors (zero per-frame GC allocations)
 const _shadowScaleVec = new THREE.Vector3();
-const _defaultCamPos = new THREE.Vector3(0, 1.38, 4.95);
-const _defaultTarget = new THREE.Vector3(0, 1.12, 0);
+const _defaultCamPos = new THREE.Vector3(0, 1.58, 5.35);
+const _defaultTarget = new THREE.Vector3(0, 1.23, 0);
 
 function detectSoftwareGl(): boolean {
   if (typeof document === "undefined") return true;
@@ -261,35 +261,54 @@ function createTasselBellGeometry(): THREE.LatheGeometry {
   return new THREE.LatheGeometry(pts, 28);
 }
 
+/** A continuous rounded facial mask, rather than three visibly intersecting spheres. */
+function createFacialDiscGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.265);
+  shape.bezierCurveTo(-0.15, 0.46, -0.39, 0.48, -0.54, 0.29);
+  shape.bezierCurveTo(-0.68, 0.10, -0.66, -0.16, -0.46, -0.29);
+  shape.bezierCurveTo(-0.27, -0.42, 0.27, -0.42, 0.46, -0.29);
+  shape.bezierCurveTo(0.66, -0.16, 0.68, 0.10, 0.54, 0.29);
+  shape.bezierCurveTo(0.39, 0.48, 0.15, 0.46, 0, 0.265);
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.07,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.035,
+    bevelSegments: 8,
+    curveSegments: 32,
+  });
+  const positions = geometry.attributes['position'];
+  if (positions) {
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i);
+      const y = positions.getY(i);
+      const bulge = Math.max(0, 1 - (x / 0.68) ** 2) * Math.max(0, 1 - ((y + 0.02) / 0.5) ** 2);
+      positions.setZ(i, positions.getZ(i) + bulge * 0.065);
+    }
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Rounded plump pillowy feather lobe geometry (smooth clay vinyl bevels!). */
 function createPillowyFeatherGeometry(
   width: number,
   length: number,
   depth: number,
-): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.bezierCurveTo(width * 0.66, -length * 0.06, width * 0.68, -length * 0.7, 0, -length);
-  shape.bezierCurveTo(-width * 0.68, -length * 0.7, -width * 0.66, -length * 0.06, 0, 0);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness: depth * 0.75,
-    bevelSize: width * 0.16,
-    bevelSegments: 5,
-    curveSegments: 18,
-  });
-  geo.translate(0, 0, -depth * 0.5);
-  const pos = geo.attributes["position"];
-  const uv = geo.attributes["uv"];
-  if (pos && uv) {
-    for (let i = 0; i < pos.count; i++) {
-      uv.setXY(i, pos.getX(i) / (width * 1.35) + 0.5, 1 + pos.getY(i) / length);
-    }
-    uv.needsUpdate = true;
-  }
-  geo.computeVertexNormals();
-  return geo;
+): THREE.LatheGeometry {
+  const profile = new THREE.SplineCurve([
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(width * 0.36, -length * 0.08),
+    new THREE.Vector2(width * 0.5, -length * 0.3),
+    new THREE.Vector2(width * 0.44, -length * 0.6),
+    new THREE.Vector2(width * 0.25, -length * 0.88),
+    new THREE.Vector2(0, -length),
+  ]);
+  const geometry = new THREE.LatheGeometry(profile.getPoints(32), 28);
+  geometry.scale(1, 1, depth * 2.4 / width);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 /** Thick rounded-corner square mortarboard matching close-up cap silhouette. */
@@ -545,10 +564,16 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const geoFlightLobe = createPillowyFeatherGeometry(0.19, 0.42, 0.085);
   const geoBlush = new THREE.PlaneGeometry(0.27, 0.17);
   const geoSclera = new THREE.SphereGeometry(0.202, 28, 22);
-  const geoIris = new THREE.CircleGeometry(0.156, 36);
+  const geoIris = new THREE.CircleGeometry(0.164, 48);
   const geoLid = new THREE.SphereGeometry(0.21, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.68);
   const geoHappyArc = new THREE.TorusGeometry(0.118, 0.025, 10, 24, Math.PI);
-  const geoBrowArc = new THREE.TorusGeometry(0.135, 0.017, 10, 24, Math.PI * 0.54);
+  const browCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.115, -0.015, 0),
+    new THREE.Vector3(-0.055, 0.038, 0),
+    new THREE.Vector3(0.035, 0.044, 0),
+    new THREE.Vector3(0.105, 0.007, 0),
+  ]);
+  const geoBrowArc = new THREE.TubeGeometry(browCurve, 24, 0.018, 12, false);
   const geoRim = new THREE.TorusGeometry(0.258, 0.029, 18, 48);
   const geoLens = new THREE.CircleGeometry(0.244, 36);
   const geoHinge = new THREE.BoxGeometry(0.06, 0.064, 0.056);
@@ -564,6 +589,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const buildFoot = (side: -1 | 1) => {
     const foot = new THREE.Group();
     foot.position.set(side * 0.24, 0.0, 0.04);
+    foot.scale.set(1.22, 1.12, 1.26);
 
     const toeAngles = [-0.52, 0.0, 0.48];
     const toeScales = [0.96, 1.1, 0.9];
@@ -634,9 +660,10 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
 
   // Pillowy overlapping scalloped white belly feather rows (soft wavy arc!)
   const bellyRows = [
-    { y: 0.22, count: 4, radius: 0.545, scale: 0.96 },
-    { y: 0.05, count: 5, radius: 0.615, scale: 1.0 },
-    { y: -0.14, count: 4, radius: 0.575, scale: 1.04 },
+    { y: 0.25, count: 4, radius: 0.61, scale: 1.05 },
+    { y: 0.07, count: 5, radius: 0.67, scale: 1.05 },
+    { y: -0.12, count: 4, radius: 0.62, scale: 1.04 },
+    { y: -0.28, count: 3, radius: 0.48, scale: 0.86 },
   ];
   for (const row of bellyRows) {
     for (let i = 0; i < row.count; i++) {
@@ -668,6 +695,21 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   backMantle.castShadow = true;
   backMantle.receiveShadow = true;
   bodyPivot.add(backMantle);
+
+  // Feather mantle wraps the back; its scalloped edge remains visible when orbiting.
+  for (const row of [{ y: 0.31, count: 9, length: 1.25 }, { y: 0.03, count: 8, length: 1.05 }]) {
+    for (let i = 0; i < row.count; i++) {
+      const angle = Math.PI + (i / (row.count - 1) - 0.5) * 2.25;
+      const feather = new THREE.Mesh(geoShoulderLobe, matMantle);
+      feather.scale.set(0.9, row.length, 1);
+      feather.position.set(Math.sin(angle) * 0.60, row.y, Math.cos(angle) * 0.59);
+      feather.rotation.y = angle;
+      feather.rotation.x = 0.18;
+      feather.castShadow = true;
+      feather.receiveShadow = true;
+      bodyPivot.add(feather);
+    }
+  }
 
   // Fluffy rounded white tail tuft peeking out cleanly at lower back
   const tailGroup = new THREE.Group();
@@ -729,10 +771,10 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     for (let i = 0; i < 4; i++) {
       const f = i / 3;
       const lobe = new THREE.Mesh(geoShoulderLobe, matMantle);
-      const zOff = 0.17 - f * 0.44;
-      lobe.position.set(side * (0.14 + Math.sin(f * Math.PI) * 0.08), -0.02 - f * 0.015, zOff);
-      lobe.rotation.z = side * (0.5 - f * 0.16);
-      lobe.rotation.y = side * (Math.PI / 2 + 0.52 - f * 1.12);
+      const zOff = 0.25 - f * 0.13;
+      lobe.position.set(side * (0.09 + f * 0.09), -0.01 - f * 0.045, zOff);
+      lobe.rotation.z = side * (0.35 + f * 0.18);
+      lobe.rotation.y = side * (0.15 + f * 0.22);
       lobe.castShadow = true;
       pivot.add(lobe);
     }
@@ -741,14 +783,14 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     for (let i = 0; i < 4; i++) {
       const f = i / 3;
       const lobe = new THREE.Mesh(geoMidWhiteLobe, matWhite);
-      const zOff = 0.2 - f * 0.48;
+      const zOff = 0.30 - f * 0.13;
       lobe.position.set(
-        side * (0.2 + Math.sin(f * Math.PI) * 0.095),
-        -0.17 + Math.cos(f * Math.PI) * 0.035,
+        side * (0.12 + f * 0.10),
+        -0.17 - f * 0.045,
         zOff,
       );
-      lobe.rotation.z = side * (0.6 - f * 0.22);
-      lobe.rotation.y = side * (Math.PI / 2 + 0.6 - f * 1.2);
+      lobe.rotation.z = side * (0.35 + f * 0.20);
+      lobe.rotation.y = side * (0.12 + f * 0.22);
       lobe.castShadow = true;
       pivot.add(lobe);
     }
@@ -757,11 +799,11 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     for (let i = 0; i < 5; i++) {
       const f = i / 4;
       const lobe = new THREE.Mesh(geoFlightLobe, matWingTip);
-      const zOff = 0.19 - f * 0.54;
-      lobe.position.set(side * (0.26 + Math.sin(f * Math.PI) * 0.1), -0.27 - f * 0.025, zOff);
+      const zOff = 0.24 - f * 0.16;
+      lobe.position.set(side * (0.15 + f * 0.09), -0.30 - f * 0.035, zOff);
       lobe.scale.set(1.0, 0.94 + Math.sin(f * Math.PI) * 0.2, 1.0);
-      lobe.rotation.z = side * (0.66 - f * 0.26);
-      lobe.rotation.y = side * (Math.PI / 2 + 0.62 - f * 1.32);
+      lobe.rotation.z = side * (0.38 + f * 0.16);
+      lobe.rotation.y = side * (0.12 + f * 0.24);
       lobe.castShadow = true;
       pivot.add(lobe);
     }
@@ -791,7 +833,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
       const yOff = 0.29 - f * 0.58;
       const bulge = Math.sin(f * Math.PI);
       pillow.position.set(side * (0.58 + bulge * 0.095), yOff, -0.01 - f * 0.06);
-      pillow.rotation.z = side * (1.2 + f * 0.45);
+      pillow.rotation.z = side * (0.9 + f * 0.22);
       pillow.rotation.y = -side * (0.22 + f * 0.12);
       pillow.scale.setScalar(0.76 + bulge * 0.34);
       pillow.castShadow = true;
@@ -799,31 +841,16 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     }
   }
 
-  // Heart-shaped clean warm ivory facial disc (wide smooth arches over both eyes!)
-  const geoDiscLobe = new THREE.SphereGeometry(0.415, 36, 28);
-  for (const side of [-1, 1] as const) {
-    const lobe = new THREE.Mesh(geoDiscLobe, matWhite);
-    lobe.scale.set(0.98, 0.99, 0.43);
-    lobe.position.set(side * 0.21, 0.02, 0.445);
-    lobe.receiveShadow = true;
-    headPivot.add(lobe);
-  }
-  const discChin = new THREE.Mesh(new THREE.SphereGeometry(0.36, 28, 22), matWhite);
-  discChin.scale.set(1.24, 0.85, 0.4);
-  discChin.position.set(0, -0.17, 0.45);
-  headPivot.add(discChin);
-
-  // Signature crisp rounded V-shaped purple widow's-peak forehead dip between eyebrows
-  const foreheadPeak = new THREE.Mesh(geoCheekPillow, matOrchid);
-  foreheadPeak.scale.set(1.06, 1.05, 0.9);
-  foreheadPeak.position.set(0, 0.44, 0.56);
-  foreheadPeak.rotation.x = -0.32;
-  headPivot.add(foreheadPeak);
+  const facialDisc = new THREE.Mesh(createFacialDiscGeometry(), matWhite);
+  facialDisc.position.z = 0.435;
+  facialDisc.castShadow = true;
+  facialDisc.receiveShadow = true;
+  headPivot.add(facialDisc);
 
   // Ultra-soft feathered rosy blush pads tucked under lower glasses rims
   for (const side of [-1, 1] as const) {
     const blush = new THREE.Mesh(geoBlush, matBlush);
-    blush.position.set(side * 0.41, -0.155, 0.565);
+    blush.position.set(side * 0.41, -0.155, 0.585);
     blush.rotation.y = side * 0.46;
     blush.rotation.x = 0.06;
     headPivot.add(blush);
@@ -840,6 +867,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
 
     const pupilGroup = new THREE.Group();
     pupilGroup.position.set(0, 0, 0.108);
+    pupilGroup.scale.y = 1.10;
     const iris = new THREE.Mesh(geoIris, matIris);
     pupilGroup.add(iris);
     eyeGroup.add(pupilGroup);
@@ -864,11 +892,10 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
 
   // Cute thin curved comma-shaped eyebrows nestled above inner upper glasses rims
   const browLeft = new THREE.Mesh(geoBrowArc, matBrow);
-  browLeft.rotation.z = Math.PI * 0.23 - 0.08;
-  browLeft.position.set(-0.235, 0.265, 0.595);
+  browLeft.position.set(-0.265, 0.345, 0.59);
   const browRight = new THREE.Mesh(geoBrowArc, matBrow);
-  browRight.rotation.z = Math.PI * 0.23 + 0.08;
-  browRight.position.set(0.235, 0.265, 0.595);
+  browRight.scale.x = -1;
+  browRight.position.set(0.265, 0.345, 0.59);
   headPivot.add(browLeft, browRight);
 
   // ---- Thick Rounded Royal-Violet Glasses with Side Hinge Tabs ----
@@ -902,9 +929,17 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   // ---- Iconic Open Happy Beak (hooked upper + U-rim lower + dark cavity + pink tongue) ----
   const beakUpper = new THREE.Group();
   beakUpper.position.set(0, -0.04, 0.66);
-  const upperCone = new THREE.Mesh(new THREE.ConeGeometry(0.118, 0.22, 24), matBeak);
-  upperCone.scale.set(1.12, 1.0, 0.78);
-  upperCone.rotation.x = Math.PI / 2 + 0.34;
+  const beakProfile = new THREE.SplineCurve([
+    new THREE.Vector2(0, -0.115),
+    new THREE.Vector2(0.038, -0.085),
+    new THREE.Vector2(0.105, -0.02),
+    new THREE.Vector2(0.123, 0.055),
+    new THREE.Vector2(0.078, 0.13),
+    new THREE.Vector2(0, 0.15),
+  ]);
+  const upperCone = new THREE.Mesh(new THREE.LatheGeometry(beakProfile.getPoints(32), 40), matBeak);
+  upperCone.scale.set(1.12, 0.9, 0.85);
+  upperCone.rotation.x = -0.24;
   upperCone.position.set(0, -0.028, 0.045);
   upperCone.castShadow = true;
   beakUpper.add(upperCone);
@@ -952,7 +987,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   skullcap.receiveShadow = true;
   capGroup.add(skullcap);
 
-  const boardGeo = createRoundedSquareBoardGeometry(1.14, 0.085, 0.068);
+  const boardGeo = createRoundedSquareBoardGeometry(1.32, 0.085, 0.068);
   const board = new THREE.Mesh(boardGeo, matCapPurple);
   board.rotation.x = Math.PI / 2;
   board.rotation.z = Math.PI / 4;
@@ -989,6 +1024,19 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   tasselBell.position.y = -0.1;
   tasselBell.castShadow = true;
   tasselPivot.add(tasselBell);
+
+  // Individual rounded strands preserve the tassel silhouette from side and back views.
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const strandCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(angle) * 0.035, -0.12, Math.sin(angle) * 0.035),
+      new THREE.Vector3(Math.cos(angle) * 0.072, -0.27, Math.sin(angle) * 0.072),
+      new THREE.Vector3(Math.cos(angle) * 0.098, -0.42, Math.sin(angle) * 0.098),
+    ]);
+    const strand = new THREE.Mesh(new THREE.TubeGeometry(strandCurve, 12, 0.009, 6, false), matVinylGold);
+    strand.castShadow = true;
+    tasselPivot.add(strand);
+  }
 
   capGroup.add(tasselPivot);
   headPivot.add(capGroup);
@@ -1219,12 +1267,12 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       camera.position.copy(_defaultCamPos);
 
       const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         powerPreference: "high-performance",
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMapping = THREE.NeutralToneMapping;
+      renderer.toneMappingExposure = 0.9;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = !isSoftwareGl;
@@ -1234,13 +1282,14 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envTarget.texture;
+      scene.environmentIntensity = 0.32;
       pmremGenerator.dispose();
 
       // Soft wrap-around clay-render lighting rig
-      const hemi = new THREE.HemisphereLight(0xffffff, 0xe4d4f5, 1.18);
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xe4d4f5, 0.65);
       scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.85);
+      const keyLight = new THREE.DirectionalLight(0xfffaf0, 2.5);
       keyLight.position.set(2.8, 4.8, 5.2);
       keyLight.castShadow = !isSoftwareGl;
       keyLight.shadow.mapSize.set(1024, 1024);
@@ -1254,7 +1303,7 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
       keyLight.shadow.normalBias = 0.02;
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0xd9c2ff, 0.95);
+      const rimLight = new THREE.DirectionalLight(0xd9c2ff, 1.3);
       rimLight.position.set(-3.2, 3.0, -3.5);
       scene.add(rimLight);
 
@@ -1583,18 +1632,18 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
 
         rig.browLeft.rotation.z = THREE.MathUtils.damp(
           rig.browLeft.rotation.z,
-          Math.PI * 0.23 - browAngle,
+          0.08 - browAngle,
           d,
           dt,
         );
         rig.browRight.rotation.z = THREE.MathUtils.damp(
           rig.browRight.rotation.z,
-          Math.PI * 0.23 + browAngle,
+          browAngle - 0.08,
           d,
           dt,
         );
-        rig.browLeft.position.y = THREE.MathUtils.damp(rig.browLeft.position.y, browY, d, dt);
-        rig.browRight.position.y = THREE.MathUtils.damp(rig.browRight.position.y, browY, d, dt);
+        rig.browLeft.position.y = THREE.MathUtils.damp(rig.browLeft.position.y, browY + 0.08, d, dt);
+        rig.browRight.position.y = THREE.MathUtils.damp(rig.browRight.position.y, browY + 0.08, d, dt);
 
         rig.happyArcLeft.visible = useHappyEyes;
         rig.happyArcRight.visible = useHappyEyes || winkRight;
@@ -1634,6 +1683,8 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
           18,
           dt,
         );
+        rig.lidLeft.visible = !useHappyEyes && rig.lidLeft.scale.y > 0.12;
+        rig.lidRight.visible = !useHappyEyes && !winkRight && rig.lidRight.scale.y > 0.12;
         rig.eyeLeftGroup.scale.setScalar(
           THREE.MathUtils.damp(rig.eyeLeftGroup.scale.x, eyeScale, 10, dt),
         );
@@ -1723,6 +1774,8 @@ export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacter
         const w = Math.max(container.clientWidth, 240);
         const h = Math.max(container.clientHeight, 240);
         camera.aspect = w / h;
+        // Fit the complete cap and both wings even in the narrow phone viewport.
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(1.6, 1.12 / camera.aspect) / 5.35));
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       };
