@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -6,15 +6,19 @@ import {
   Box,
   ChevronDown,
   ChevronUp,
+  Image as ImageIcon,
+  MessageSquare,
   Music,
+  RotateCcw,
   Sparkles,
+  Timer,
   Volume2,
 } from "lucide-react";
 
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
-import { Noor3DCharacter } from "@/components/noor/Noor3DCharacter";
+import { Noor3DCharacter, type Noor3DCharacterHandle } from "@/components/noor/Noor3DCharacter";
 import { Card, NoticeBanner } from "@/components/noor/ui-bits";
 import { VoiceLabCard } from "@/components/noor/VoiceLabCard";
 import { toArabicDigits } from "@/lib/arabic";
@@ -36,18 +40,23 @@ const OFFICIAL_REF_CLAY =
 const OFFICIAL_REF_SHEET = "/assets/aistudio/WhatsApp_Image_2026-12-05_at_9.02.50_PM_477d9ccf.jpeg";
 
 export function NoorMascotPreview() {
+  const noor3dRef = useRef<Noor3DCharacterHandle | null>(null);
   const [activeState, setActiveState] = useState<NoorState>("greeting");
   const [dockOpen, setDockOpen] = useState(true);
-  const [showProcedural3D, setShowProcedural3D] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [showProcedural3D, setShowProcedural3D] = useState(true);
+  const [autoReturnToIdle, setAutoReturnToIdle] = useState(true);
+  const [manualSpeaking, setManualSpeaking] = useState(false);
+  const [audioSpeaking, setAudioSpeaking] = useState(false);
   const [reactionsEnabled, setReactionsEnabled] = useState(
     () => getAudioPreferences().reactionsEnabled,
   );
 
+  const isTalking = manualSpeaking || audioSpeaking;
+
   useEffect(() => {
-    setSpeaking(getSpeechState().speaking);
+    setAudioSpeaking(getSpeechState().speaking);
     setReactionsEnabled(getAudioPreferences().reactionsEnabled);
-    const unsubSpeech = subscribeSpeechState((s) => setSpeaking(s.speaking));
+    const unsubSpeech = subscribeSpeechState((s) => setAudioSpeaking(s.speaking));
     const unsubPrefs = subscribeAudioPreferences((p) => setReactionsEnabled(p.reactionsEnabled));
     return () => {
       unsubSpeech();
@@ -56,12 +65,28 @@ export function NoorMascotPreview() {
     };
   }, []);
 
+  // Keep imperative speaking flag synced with manual toggle + live audio playback
+  useEffect(() => {
+    noor3dRef.current?.setSpeaking(manualSpeaking || audioSpeaking);
+  }, [manualSpeaking, audioSpeaking, showProcedural3D]);
+
   const spec = getNoorStateSpec(activeState);
   const reactionLabel = NOOR_REACTION_LABELS[activeState];
 
   function selectState(next: NoorState) {
     setActiveState(next);
+    noor3dRef.current?.setNoorState(next);
     playNoorReactionSound(next);
+  }
+
+  function handleToggleManualSpeaking() {
+    const next = !manualSpeaking;
+    setManualSpeaking(next);
+    noor3dRef.current?.setSpeaking(next || audioSpeaking);
+  }
+
+  function handleResetCamera() {
+    noor3dRef.current?.resetCamera();
   }
 
   function speakCurrentState() {
@@ -76,20 +101,22 @@ export function NoorMascotPreview() {
 
   return (
     <div className="space-y-8">
-      <NoticeBanner title="استوديو الشخصية الرسمية الموحّدة لنور">
-        هذه هي <strong>شخصية نور الرسمية المعتمدة</strong> مستخرجة مباشرةً من صورك المرجعية (النسخة
-        ثلاثية الأبعاد والرسوم التوضيحية للوضعيات الـ {toArabicDigits(NOOR_STATES.length)}) ومفعّلة
-        الآن في الترويسة والصفحة الرئيسية والألعاب، مع أصوات الرياكشن ومحرك الصوت النسائي العربي
-        الطبيعي.
+      <NoticeBanner title="استوديو الشخصية الرسمية الموحّدة لنور (3D تفاعلي + 2D)">
+        تعرض هذه الصفحة <strong>نموذج نور ثلاثي الأبعاد الحقيقي المبني بـ Three.js</strong> بأجزاء
+        مستقلة الحركة (الرأس، الجسم، العينان والبؤبؤ والجفون والرموش، المنقار بجزئيه، الجناحان،
+        القدمان، شرابة القبعة، الذيل، الحقيبة، والوشاح) لتجربة جميع الحالات الـ{" "}
+        {toArabicDigits(NOOR_STATES.length)} قبل اعتمادها، مع بقاء صور نور الرسمية ومختبر الصوت
+        العربي متاحَين في الصفحة نفسها.
       </NoticeBanner>
 
-      {/* Main Live Stage featuring the exact attached Noor character */}
+      {/* Main Live Stage: Interactive Three.js 3D Character by default, with 2D comparison toggle */}
       <Card className="overflow-hidden border-2 border-primary/25 p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/45 px-5 py-3">
           <div>
             <p className="font-display text-xs font-bold text-primary">
-              الشخصية الرسمية المطابقة تمامًا للصور المرفقة — {toArabicDigits(NOOR_STATES.length)}{" "}
-              حالة تفاعلية
+              {showProcedural3D
+                ? `نموذج Three.js التفاعلي (برمجي PBR) — ${toArabicDigits(NOOR_STATES.length)} حالة`
+                : `الشخصية الرسمية ثنائية الأبعاد — ${toArabicDigits(NOOR_STATES.length)} حالة تفاعلية`}
             </p>
             <h2 className="text-xl font-extrabold text-foreground">
               نور الرسمية: {spec.label} ({spec.english})
@@ -114,7 +141,7 @@ export function NoorMascotPreview() {
               className={buttonStyles({ variant: "primary", size: "sm" })}
             >
               <Volume2 aria-hidden="true" />
-              {speaking ? "نور تتحدث الآن…" : "استمع لهذه الحالة"}
+              {audioSpeaking ? "نور تتحدث الآن…" : "استمع لهذه الحالة"}
             </button>
             <button
               type="button"
@@ -122,8 +149,17 @@ export function NoorMascotPreview() {
               onClick={() => setShowProcedural3D((v) => !v)}
               className={buttonStyles({ variant: "outline", size: "sm" })}
             >
-              <Box className="size-4" aria-hidden="true" />
-              {showProcedural3D ? "العودة للشخصية الرسمية" : "عرض تخطيطي 3D إضافي"}
+              {showProcedural3D ? (
+                <>
+                  <ImageIcon className="size-4" aria-hidden="true" />
+                  مقارنة بالنسخة 2D
+                </>
+              ) : (
+                <>
+                  <Box className="size-4" aria-hidden="true" />
+                  العودة إلى نموذج 3D
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -139,23 +175,26 @@ export function NoorMascotPreview() {
               ) : (
                 <>
                   <ChevronUp aria-hidden="true" />
-                  إظهار الحالات الـ {toArabicDigits(16)}
+                  إظهار الحالات الـ {toArabicDigits(NOOR_STATES.length)}
                 </>
               )}
             </button>
           </div>
         </div>
 
-        {/* Unobstructed Official Character Stage */}
-        <div className="bg-gradient-hero p-6 sm:p-10">
+        {/* Unobstructed Stage (zero blur overlays over the WebGL canvas) */}
+        <div className="bg-gradient-hero p-5 sm:p-8">
           {showProcedural3D ? (
             <Noor3DCharacter
+              ref={noor3dRef}
               state={activeState}
-              speaking={speaking}
-              heightClassName="h-[24rem] sm:h-[28rem]"
+              speaking={isTalking}
+              autoReturnToIdle={autoReturnToIdle}
+              onStateChange={setActiveState}
+              heightClassName="h-[24rem] sm:h-[29rem]"
             />
           ) : (
-            <div className="flex flex-col items-center justify-center gap-5">
+            <div className="flex flex-col items-center justify-center gap-5 py-4">
               <div className="relative flex items-center justify-center">
                 <div
                   className="absolute -inset-4 rounded-full bg-card/70 blur-xl"
@@ -164,11 +203,11 @@ export function NoorMascotPreview() {
                 <Mascot
                   priority
                   state={activeState}
-                  speaking={speaking}
+                  speaking={isTalking}
                   className="relative w-64 border-4 border-card sm:w-80"
                 />
               </div>
-              {speaking && (
+              {isTalking && (
                 <p className="inline-flex items-center gap-2 rounded-full bg-gold px-4 py-1.5 font-display text-sm font-black text-gold-foreground shadow-soft">
                   <Sparkles className="size-4" aria-hidden="true" />
                   نور تتحدّث إليك الآن…
@@ -185,14 +224,47 @@ export function NoorMascotPreview() {
           </p>
         </div>
 
-        {/* Unified Bottom Control Dock */}
+        {/* Collapsible Unified Bottom Control Dock */}
         {dockOpen && (
           <div className="space-y-4 border-t border-border bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="font-display text-sm font-bold text-foreground">
-                  جرّب جميع حالات نور ({toArabicDigits(NOOR_STATES.length)} حالة):
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={manualSpeaking}
+                  onClick={handleToggleManualSpeaking}
+                  className={buttonStyles({
+                    variant: manualSpeaking ? "gold" : "soft",
+                    size: "sm",
+                  })}
+                >
+                  <MessageSquare className="size-4" aria-hidden="true" />
+                  {manualSpeaking ? "إيقاف حركة المنقار" : "تجربة حركة المنقار (تحدّث)"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={autoReturnToIdle}
+                  onClick={() => setAutoReturnToIdle((v) => !v)}
+                  className={buttonStyles({
+                    variant: autoReturnToIdle ? "soft" : "outline",
+                    size: "sm",
+                  })}
+                >
+                  <Timer className="size-4" aria-hidden="true" />
+                  {autoReturnToIdle
+                    ? "العودة التلقائية لـ idle: مفعّلة"
+                    : "العودة التلقائية: متوقفة"}
+                </button>
+                {showProcedural3D && (
+                  <button
+                    type="button"
+                    onClick={handleResetCamera}
+                    className={buttonStyles({ variant: "outline", size: "sm" })}
+                  >
+                    <RotateCcw className="size-4" aria-hidden="true" />
+                    إعادة ضبط الكاميرا
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-pressed={reactionsEnabled}
@@ -209,21 +281,26 @@ export function NoorMascotPreview() {
               <AudioControlsBar replayText={spec.sampleSpeech} compact />
             </div>
 
-            <div className="flex flex-wrap gap-2" role="group" aria-label="حالات شخصية نور">
-              {NOOR_STATES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={activeState === item.id}
-                  onClick={() => selectState(item.id)}
-                  className={buttonStyles({
-                    variant: activeState === item.id ? "primary" : "soft",
-                    size: "sm",
-                  })}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <p className="font-display text-sm font-bold text-foreground">
+                جرّب جميع حالات نور ({toArabicDigits(NOOR_STATES.length)} حالة):
+              </p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="حالات شخصية نور">
+                {NOOR_STATES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={activeState === item.id}
+                    onClick={() => selectState(item.id)}
+                    className={buttonStyles({
+                      variant: activeState === item.id ? "primary" : "soft",
+                      size: "sm",
+                    })}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -296,10 +373,10 @@ export function NoorMascotPreview() {
               ملاحظة تقنية صادقة
             </h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              أصبحت الصور الرسمية المرفقة هي الشخصية الأساسية المعتمدة في كامل التطبيق، مع الإبقاء
-              على العرض التخطيطي Three.js كخيار إضافي اختياري فقط (وليس ملف GLB منحوتًا). كما أُضيفت
-              خدمة الصوت النسائي العربي الطبيعي على الخادم مع بديل تلقائي لصوت المتصفح عند عدم توفر
-              المفتاح.
+              النموذج ثلاثي الأبعاد أعلاه مبني برمجيًا داخل Three.js باستخدام أشكال هندسية وخامات PBR
+              وإضاءة استوديو — وهو <strong>ليس ملف GLB منحوتًا أو هيكل Skeleton خارجيًا</strong>. كما
+              تتيح واجهة التحكم البرمجية (<code>setNoorState</code> و<code>setSpeaking</code>) ربطه
+              مباشرةً بأي درس أو لعبة أو اختبار بعد اعتمادك للشكل والحركة.
             </p>
           </div>
           <Link to="/letters" className={buttonStyles({ size: "md" })}>

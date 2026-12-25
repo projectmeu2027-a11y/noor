@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -9,16 +9,43 @@ import { cn } from "@/lib/utils";
 
 const NOOR_SHEET_REF = "/assets/aistudio/WhatsApp_Image_2026-12-05_at_9.02.50_PM_477d9ccf.jpeg";
 
+/** Imperative API exposed via ref and onReady for direct state & lip-sync control. */
+export interface Noor3DCharacterHandle {
+  setNoorState: (state: NoorState) => void;
+  setSpeaking: (speaking: boolean) => void;
+  getState: () => NoorState;
+  resetCamera: () => void;
+}
+
 export interface Noor3DCharacterProps {
   state: NoorState;
   speaking?: boolean | undefined;
   interactive?: boolean | undefined;
+  /** Smoothly return transient emotion states to `idle` after their animation finishes. */
+  autoReturnToIdle?: boolean | undefined;
+  onStateChange?: ((state: NoorState) => void) | undefined;
+  onReady?: ((api: Noor3DCharacterHandle) => void) | undefined;
   heightClassName?: string | undefined;
   className?: string | undefined;
 }
 
-// Reusable scratch colors/vectors outside render loop
-const _targetVec = new THREE.Vector3();
+/** Transient emotion durations (seconds) before returning smoothly to idle. */
+const TRANSIENT_STATE_DURATIONS: Partial<Record<NoorState, number>> = {
+  greeting: 3.8,
+  happy: 3.6,
+  excited: 4.0,
+  surprised: 2.8,
+  encouraging: 3.6,
+  incorrect: 3.2,
+  hint: 3.6,
+  celebrate: 4.8,
+  goodbye: 3.8,
+};
+
+// Reusable scratch vectors outside render loop to guarantee zero per-frame allocations
+const _shadowScaleVec = new THREE.Vector3();
+const _defaultCamPos = new THREE.Vector3(0, 1.48, 5.15);
+const _defaultTarget = new THREE.Vector3(0, 1.18, 0);
 
 function detectSoftwareGl(): boolean {
   if (typeof document === "undefined") return true;
@@ -101,7 +128,6 @@ function createSatchelEmblemTexture(): THREE.CanvasTexture {
     ctx.strokeStyle = "#F6C445";
     ctx.lineWidth = 16;
     ctx.strokeRect(16, 16, 224, 224);
-    // Open book icon in gold
     ctx.fillStyle = "#F6C445";
     ctx.beginPath();
     ctx.moveTo(128, 92);
@@ -145,18 +171,26 @@ interface NoorRig {
   headPivot: THREE.Group;
   wingLeft: THREE.Group;
   wingRight: THREE.Group;
+  footLeft: THREE.Group;
+  footRight: THREE.Group;
   beakUpper: THREE.Mesh;
   beakLower: THREE.Mesh;
   lidLeft: THREE.Mesh;
   lidRight: THREE.Mesh;
   eyeLeftGroup: THREE.Group;
   eyeRightGroup: THREE.Group;
+  pupilLeft: THREE.Group;
+  pupilRight: THREE.Group;
   browLeft: THREE.Mesh;
   browRight: THREE.Mesh;
+  lashLeft: THREE.Mesh;
+  lashRight: THREE.Mesh;
   happyArcLeft: THREE.Mesh;
   happyArcRight: THREE.Mesh;
   tasselPivot: THREE.Group;
   tailGroup: THREE.Group;
+  satchelPivot: THREE.Group;
+  scarfTailPivot: THREE.Group;
   propBook: THREE.Group;
   propStar: THREE.Group;
   propTrophy: THREE.Group;
@@ -167,34 +201,34 @@ interface NoorRig {
 function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-  // Official Noor palette matching the attached reference sheets
+  // Official clay-inspired Noor palette matching attached reference sheets
   const matPurple = new THREE.MeshPhysicalMaterial({
-    color: 0x8d5cc7,
-    roughness: 0.78,
+    color: 0x8f5cc9,
+    roughness: 0.72,
     metalness: 0.0,
-    sheen: 0.48,
-    sheenColor: new THREE.Color(0xe9d5ff),
-    sheenRoughness: 0.65,
+    sheen: 0.52,
+    sheenColor: new THREE.Color(0xedd9ff),
+    sheenRoughness: 0.62,
   });
   const matPurpleDeep = new THREE.MeshPhysicalMaterial({
-    color: 0x6734a8,
-    roughness: 0.72,
+    color: 0x6934ac,
+    roughness: 0.66,
     metalness: 0.02,
-    sheen: 0.42,
-    sheenColor: new THREE.Color(0xd8b4fe),
+    sheen: 0.44,
+    sheenColor: new THREE.Color(0xdcb9ff),
   });
   const matPurpleLight = new THREE.MeshPhysicalMaterial({
-    color: 0xa982da,
-    roughness: 0.82,
+    color: 0xad84de,
+    roughness: 0.76,
     metalness: 0.0,
-    sheen: 0.35,
-    sheenColor: new THREE.Color(0xf3e8ff),
+    sheen: 0.38,
+    sheenColor: new THREE.Color(0xf4ebff),
   });
   const matWhite = new THREE.MeshPhysicalMaterial({
-    color: 0xfbf8ff,
-    roughness: 0.88,
+    color: 0xfcf9ff,
+    roughness: 0.84,
     metalness: 0.0,
-    sheen: 0.25,
+    sheen: 0.28,
     sheenColor: new THREE.Color(0xffffff),
   });
   const matGold = new THREE.MeshStandardMaterial({
@@ -204,17 +238,17 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   });
   const matBeak = new THREE.MeshStandardMaterial({
     color: 0xf7b92e,
-    roughness: 0.42,
+    roughness: 0.4,
     metalness: 0.04,
   });
   const matBeakDark = new THREE.MeshStandardMaterial({
     color: 0xde9116,
-    roughness: 0.48,
+    roughness: 0.46,
     metalness: 0.04,
   });
   const matGlassesFrame = new THREE.MeshStandardMaterial({
     color: 0x512385,
-    roughness: 0.28,
+    roughness: 0.26,
     metalness: 0.18,
   });
   const matGlassLens = new THREE.MeshPhysicalMaterial({
@@ -222,30 +256,30 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     roughness: 0.06,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.18,
     clearcoat: 1.0,
     depthWrite: false,
   });
   const matIris = new THREE.MeshStandardMaterial({
-    color: 0x261240,
-    roughness: 0.08,
-    metalness: 0.12,
+    color: 0x24103c,
+    roughness: 0.06,
+    metalness: 0.14,
   });
   const matIrisRing = new THREE.MeshStandardMaterial({
-    color: 0x6f39ad,
-    roughness: 0.15,
+    color: 0x7a3ec2,
+    roughness: 0.14,
     metalness: 0.1,
   });
   const matShine = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const matBlush = new THREE.MeshStandardMaterial({
-    color: 0xf8a7c7,
+    color: 0xf8a6c7,
     roughness: 0.9,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.58,
   });
   const matTongue = new THREE.MeshStandardMaterial({
     color: 0xe86c8c,
-    roughness: 0.6,
+    roughness: 0.58,
   });
 
   const satchelTex = createSatchelEmblemTexture();
@@ -256,41 +290,67 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     metalness: 0.05,
   });
 
+  // Shared geometries to minimize GPU memory and shader overhead
+  const geoToe = new THREE.CapsuleGeometry(0.068, 0.17, 6, 12);
+  const geoAnkle = new THREE.CylinderGeometry(0.072, 0.092, 0.17, 12);
+  const geoBellyTuft = new THREE.SphereGeometry(0.118, 12, 10);
+  const geoTailFeather = new THREE.CapsuleGeometry(0.11, 0.28, 6, 12);
+  const geoWingTip = new THREE.CapsuleGeometry(0.078, 0.22, 6, 10);
+  const geoCheekTuft = new THREE.ConeGeometry(0.11, 0.24, 10);
+  const geoDiscHalf = new THREE.SphereGeometry(0.365, 22, 18);
+  const geoBlush = new THREE.SphereGeometry(0.088, 12, 10);
+  const geoSclera = new THREE.SphereGeometry(0.188, 22, 18);
+  const geoIrisRing = new THREE.SphereGeometry(0.148, 18, 14);
+  const geoPupil = new THREE.SphereGeometry(0.122, 18, 14);
+  const geoShineBig = new THREE.SphereGeometry(0.044, 10, 8);
+  const geoShineSmall = new THREE.SphereGeometry(0.021, 8, 6);
+  const geoLid = new THREE.SphereGeometry(0.198, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.66);
+  const geoHappyArc = new THREE.TorusGeometry(0.115, 0.026, 10, 20, Math.PI);
+  const geoLash = new THREE.CapsuleGeometry(0.016, 0.075, 4, 8);
+  const geoBrow = new THREE.CapsuleGeometry(0.027, 0.155, 6, 10);
+  const geoRim = new THREE.TorusGeometry(0.242, 0.028, 14, 36);
+  const geoLens = new THREE.CircleGeometry(0.23, 32);
+  const geoTemple = new THREE.BoxGeometry(0.034, 0.034, 0.42);
+  const geoBookCover = new THREE.BoxGeometry(0.46, 0.56, 0.05);
+  const geoTrophyHandle = new THREE.TorusGeometry(0.09, 0.02, 8, 16, Math.PI);
+  const geoHpCup = new THREE.CylinderGeometry(0.17, 0.17, 0.14, 20);
+  const geoHpCushion = new THREE.TorusGeometry(0.13, 0.04, 10, 20);
+
   const root = new THREE.Group();
 
-  // ---- Feet (grounded flush at y = 0) ----
-  const feetGroup = new THREE.Group();
+  // ---- Feet (left & right articulated independently, grounded flush at y = 0) ----
   const buildFoot = (side: -1 | 1) => {
     const foot = new THREE.Group();
-    foot.position.set(side * 0.28, 0.07, 0.06);
+    foot.position.set(side * 0.27, 0.07, 0.06);
     for (let i = -1; i <= 1; i++) {
-      const toe = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.17, 6, 12), matBeak);
+      const toe = new THREE.Mesh(geoToe, matBeak);
       toe.rotation.x = Math.PI / 2;
-      toe.rotation.z = -i * 0.32;
+      toe.rotation.z = -i * 0.34;
       toe.position.set(i * 0.09, 0, 0.11 - Math.abs(i) * 0.03);
       toe.castShadow = true;
       foot.add(toe);
     }
-    const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.16, 12), matBeakDark);
-    ankle.position.set(0, 0.08, -0.02);
+    const ankle = new THREE.Mesh(geoAnkle, matBeakDark);
+    ankle.position.set(0, 0.085, -0.02);
     foot.add(ankle);
     return foot;
   };
-  feetGroup.add(buildFoot(-1), buildFoot(1));
-  root.add(feetGroup);
+  const footLeft = buildFoot(-1);
+  const footRight = buildFoot(1);
+  root.add(footLeft, footRight);
 
-  // ---- Body Pivot (for breathing & hopping) ----
+  // ---- Body Pivot (for breathing, hopping & sway) ----
   const bodyPivot = new THREE.Group();
   bodyPivot.position.y = 0.72;
   root.add(bodyPivot);
 
-  // Plump owl torso (Lathe profile for soft pear shape)
+  // Plump clay owl torso (Lathe profile)
   const torsoPoints = [
     new THREE.Vector2(0.0, -0.56),
-    new THREE.Vector2(0.32, -0.54),
-    new THREE.Vector2(0.56, -0.34),
-    new THREE.Vector2(0.64, -0.04),
-    new THREE.Vector2(0.58, 0.28),
+    new THREE.Vector2(0.34, -0.54),
+    new THREE.Vector2(0.58, -0.34),
+    new THREE.Vector2(0.66, -0.04),
+    new THREE.Vector2(0.59, 0.28),
     new THREE.Vector2(0.45, 0.48),
     new THREE.Vector2(0.0, 0.52),
   ];
@@ -300,20 +360,20 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   bodyPivot.add(torso);
 
   // White fluffy belly patch
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.51, 28, 22), matWhite);
-  belly.scale.set(0.95, 1.0, 0.62);
-  belly.position.set(0, -0.08, 0.33);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.52, 26, 20), matWhite);
+  belly.scale.set(0.96, 1.0, 0.64);
+  belly.position.set(0, -0.08, 0.34);
   belly.receiveShadow = true;
   bodyPivot.add(belly);
 
-  // Scalloped belly feather tufts (3 rows)
+  // Scalloped belly feather tufts (reusing shared geometry)
   for (let row = 0; row < 3; row++) {
     const count = 4 - row;
     for (let i = 0; i < count; i++) {
-      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), matWhite);
-      tuft.scale.set(1.0, 1.15, 0.5);
+      const tuft = new THREE.Mesh(geoBellyTuft, matWhite);
+      tuft.scale.set(1.02, 1.15, 0.5);
       const spread = (i - (count - 1) / 2) * 0.22;
-      tuft.position.set(spread, 0.1 - row * 0.18, 0.58 - Math.abs(spread) * 0.18 - row * 0.04);
+      tuft.position.set(spread, 0.1 - row * 0.18, 0.59 - Math.abs(spread) * 0.18 - row * 0.04);
       bodyPivot.add(tuft);
     }
   }
@@ -322,10 +382,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   const tailGroup = new THREE.Group();
   tailGroup.position.set(0, -0.36, -0.52);
   for (let i = -1; i <= 1; i++) {
-    const feather = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.11, 0.28, 6, 12),
-      i === 0 ? matPurpleDeep : matPurple,
-    );
+    const feather = new THREE.Mesh(geoTailFeather, i === 0 ? matPurpleDeep : matPurple);
     feather.scale.set(1, 1, 0.45);
     feather.rotation.x = 0.52;
     feather.rotation.z = i * 0.32;
@@ -335,64 +392,65 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   }
   bodyPivot.add(tailGroup);
 
-  // Crossbody purple satchel with gold book emblem (from official sheet!)
+  // Crossbody purple satchel with gold book emblem (pivoted for gentle sway)
   const strapCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.36, 0.42, 0.26),
-    new THREE.Vector3(-0.08, 0.14, 0.58),
-    new THREE.Vector3(0.28, -0.1, 0.54),
+    new THREE.Vector3(-0.08, 0.14, 0.59),
+    new THREE.Vector3(0.28, -0.1, 0.55),
     new THREE.Vector3(0.56, -0.18, 0.24),
   ]);
   const strap = new THREE.Mesh(
-    new THREE.TubeGeometry(strapCurve, 24, 0.038, 10, false),
+    new THREE.TubeGeometry(strapCurve, 22, 0.038, 10, false),
     matPurpleDeep,
   );
   bodyPivot.add(strap);
 
-  const satchel = new THREE.Group();
-  satchel.position.set(0.32, -0.22, 0.5);
-  satchel.rotation.set(0.08, 0.32, -0.08);
+  const satchelPivot = new THREE.Group();
+  satchelPivot.position.set(0.32, -0.12, 0.5);
+  satchelPivot.rotation.set(0.08, 0.32, -0.08);
   const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.12), matPurpleDeep);
+  bagBody.position.y = -0.1;
   bagBody.castShadow = true;
-  satchel.add(bagBody);
+  satchelPivot.add(bagBody);
   const bagFront = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.25), matSatchelFront);
-  bagFront.position.z = 0.062;
-  satchel.add(bagFront);
-  bodyPivot.add(satchel);
+  bagFront.position.set(0, -0.1, 0.062);
+  satchelPivot.add(bagFront);
+  bodyPivot.add(satchelPivot);
 
-  // Purple neck scarf collar + draped tail
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.115, 16, 36), matPurpleDeep);
+  // Purple neck scarf collar + draped fluttering tail
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.12, 16, 36), matPurpleDeep);
   scarf.rotation.x = Math.PI / 2 + 0.08;
   scarf.position.set(0, 0.42, 0.05);
   scarf.castShadow = true;
   bodyPivot.add(scarf);
 
-  const scarfKnot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), matPurple);
-  scarfKnot.scale.set(1.2, 0.85, 0.85);
-  scarfKnot.position.set(-0.22, 0.35, 0.43);
+  const scarfKnot = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 12), matPurple);
+  scarfKnot.scale.set(1.22, 0.85, 0.85);
+  scarfKnot.position.set(-0.22, 0.35, 0.44);
   bodyPivot.add(scarfKnot);
 
+  const scarfTailPivot = new THREE.Group();
+  scarfTailPivot.position.set(-0.24, 0.34, 0.45);
   const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.32, 0.06), matPurpleDeep);
+  scarfTail.position.set(-0.06, -0.14, 0.03);
   scarfTail.rotation.set(-0.25, 0.2, 0.28);
-  scarfTail.position.set(-0.3, 0.2, 0.48);
-  bodyPivot.add(scarfTail);
+  scarfTailPivot.add(scarfTail);
+  bodyPivot.add(scarfTailPivot);
 
-  // ---- Wings (layered purple + white tips) ----
+  // ---- Wings (layered purple + lavender + crisp white tips) ----
   const buildWing = (side: -1 | 1) => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.56, 0.22, 0.0);
+    pivot.position.set(side * 0.57, 0.22, 0.0);
 
-    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 16), matPurple);
-    outer.scale.set(0.55, 1.45, 0.92);
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.285, 18, 16), matPurple);
+    outer.scale.set(0.55, 1.44, 0.92);
     outer.position.set(side * 0.16, -0.26, 0.0);
     outer.rotation.z = side * 0.28;
     outer.castShadow = true;
     pivot.add(outer);
 
     for (let i = 0; i < 3; i++) {
-      const tip = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.075, 0.22, 6, 10),
-        i === 1 ? matWhite : matPurpleLight,
-      );
+      const tip = new THREE.Mesh(geoWingTip, i === 1 ? matWhite : matPurpleLight);
       tip.scale.set(0.75, 1.0, 0.65);
       tip.position.set(side * (0.18 + i * 0.045), -0.5 + i * 0.08, -0.04 + i * 0.06);
       tip.rotation.z = side * (0.4 + i * 0.12);
@@ -400,8 +458,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
       pivot.add(tip);
     }
 
-    // Extra crisp white inner layer
-    const whiteLayer = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), matWhite);
+    const whiteLayer = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 12), matWhite);
     whiteLayer.scale.set(0.42, 0.85, 0.72);
     whiteLayer.position.set(side * 0.13, -0.32, 0.08);
     whiteLayer.rotation.z = side * 0.28;
@@ -415,12 +472,12 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
 
   // ---- Head Pivot ----
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.92, 0.04);
+  headPivot.position.set(0, 0.93, 0.04);
   bodyPivot.add(headPivot);
 
-  // Main rounded head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 26), matPurple);
-  head.scale.set(1.08, 0.95, 0.96);
+  // Main rounded clay head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.63, 32, 26), matPurple);
+  head.scale.set(1.09, 0.95, 0.96);
   head.castShadow = true;
   head.receiveShadow = true;
   headPivot.add(head);
@@ -428,104 +485,111 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   // Fluffy cheek tufts on left/right
   for (const side of [-1, 1] as const) {
     for (let i = 0; i < 3; i++) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 10), matPurpleLight);
+      const tuft = new THREE.Mesh(geoCheekTuft, matPurpleLight);
       tuft.rotation.z = -side * (1.28 + i * 0.16);
-      tuft.position.set(side * 0.62, 0.08 - i * 0.12, -0.04);
+      tuft.position.set(side * 0.63, 0.08 - i * 0.12, -0.04);
       headPivot.add(tuft);
     }
   }
 
-  // Heart-shaped white facial disc (two overlapping ovals)
+  // Heart-shaped white facial disc (two overlapping ovals + lower chin pad)
   for (const side of [-1, 1] as const) {
-    const disc = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 20), matWhite);
+    const disc = new THREE.Mesh(geoDiscHalf, matWhite);
     disc.scale.set(1.0, 0.98, 0.42);
-    disc.position.set(side * 0.2, 0.01, 0.44);
+    disc.position.set(side * 0.2, 0.015, 0.445);
     headPivot.add(disc);
   }
-  const discBottom = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), matWhite);
-  discBottom.scale.set(1.15, 0.85, 0.36);
-  discBottom.position.set(0, -0.17, 0.45);
+  const discBottom = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 16), matWhite);
+  discBottom.scale.set(1.16, 0.85, 0.36);
+  discBottom.position.set(0, -0.17, 0.455);
   headPivot.add(discBottom);
 
   // Soft rosy blush cheeks
   for (const side of [-1, 1] as const) {
-    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), matBlush);
+    const blush = new THREE.Mesh(geoBlush, matBlush);
     blush.scale.set(1.3, 0.72, 0.25);
-    blush.position.set(side * 0.36, -0.16, 0.56);
+    blush.position.set(side * 0.37, -0.16, 0.565);
     headPivot.add(blush);
   }
 
-  // ---- Eyes + Eyelids + Happy Arcs ----
+  // ---- Eyes + Movable Pupils + Eyelids + Eyelashes + Happy Arcs ----
   const buildEye = (side: -1 | 1) => {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.23, 0.04, 0.53);
+    eyeGroup.position.set(side * 0.23, 0.04, 0.535);
 
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.185, 22, 18), matWhite);
+    const sclera = new THREE.Mesh(geoSclera, matWhite);
     sclera.scale.set(1, 1, 0.52);
     eyeGroup.add(sclera);
 
-    const irisRing = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), matIrisRing);
+    // Movable pupil group for live gaze tracking
+    const pupilGroup = new THREE.Group();
+    pupilGroup.position.set(0, 0, 0.045);
+
+    const irisRing = new THREE.Mesh(geoIrisRing, matIrisRing);
     irisRing.scale.set(1, 1, 0.45);
-    irisRing.position.z = 0.045;
-    eyeGroup.add(irisRing);
+    pupilGroup.add(irisRing);
 
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 16), matIris);
+    const pupil = new THREE.Mesh(geoPupil, matIris);
     pupil.scale.set(1, 1, 0.45);
-    pupil.position.z = 0.062;
-    eyeGroup.add(pupil);
+    pupil.position.z = 0.018;
+    pupilGroup.add(pupil);
 
-    // Big sparkling catchlights (give Pixar-style warmth!)
-    const shineBig = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), matShine);
-    shineBig.position.set(side * 0.038, 0.055, 0.11);
-    eyeGroup.add(shineBig);
-    const shineSmall = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), matShine);
-    shineSmall.position.set(-side * 0.042, -0.04, 0.108);
-    eyeGroup.add(shineSmall);
+    const shineBig = new THREE.Mesh(geoShineBig, matShine);
+    shineBig.position.set(side * 0.04, 0.056, 0.068);
+    pupilGroup.add(shineBig);
 
-    // Eyelid (scales smoothly along Y to blink)
-    const lid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.195, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.65),
-      matPurple,
-    );
-    lid.scale.set(1.02, 0.12, 0.6);
-    lid.position.set(0, 0.12, 0.03);
+    const shineSmall = new THREE.Mesh(geoShineSmall, matShine);
+    shineSmall.position.set(-side * 0.042, -0.04, 0.066);
+    pupilGroup.add(shineSmall);
+
+    eyeGroup.add(pupilGroup);
+
+    // Eyelid (scales smoothly along Y for blinking)
+    const lid = new THREE.Mesh(geoLid, matPurple);
+    lid.scale.set(1.02, 0.1, 0.6);
+    lid.position.set(0, 0.12, 0.032);
     eyeGroup.add(lid);
 
-    // Happy smiling arc eye (visible during Happy / Celebrate)
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.026, 10, 20, Math.PI), matIris);
-    arc.position.set(0, -0.02, 0.12);
+    // Cute outer upper eyelash accent matching official clay reference
+    const lash = new THREE.Mesh(geoLash, matIris);
+    lash.position.set(side * 0.145, 0.115, 0.09);
+    lash.rotation.z = -side * 0.72;
+    eyeGroup.add(lash);
+
+    // Happy smiling arc eye (visible during Happy / Celebrate / Wink)
+    const arc = new THREE.Mesh(geoHappyArc, matIris);
+    arc.position.set(0, -0.02, 0.125);
     arc.visible = false;
     eyeGroup.add(arc);
 
     headPivot.add(eyeGroup);
-    return { eyeGroup, lid, arc };
+    return { eyeGroup, pupilGroup, lid, lash, arc };
   };
   const leftEye = buildEye(-1);
   const rightEye = buildEye(1);
 
   // Expressive eyebrows
-  const browGeo = new THREE.CapsuleGeometry(0.028, 0.16, 6, 10);
-  const browLeft = new THREE.Mesh(browGeo, matPurpleDeep);
+  const browLeft = new THREE.Mesh(geoBrow, matPurpleDeep);
   browLeft.rotation.z = Math.PI / 2 - 0.12;
-  browLeft.position.set(-0.23, 0.28, 0.56);
-  const browRight = new THREE.Mesh(browGeo, matPurpleDeep);
+  browLeft.position.set(-0.23, 0.29, 0.565);
+  const browRight = new THREE.Mesh(geoBrow, matPurpleDeep);
   browRight.rotation.z = Math.PI / 2 + 0.12;
-  browRight.position.set(0.23, 0.28, 0.56);
+  browRight.position.set(0.23, 0.29, 0.565);
   headPivot.add(browLeft, browRight);
 
   // ---- Round Purple Glasses ----
   const glasses = new THREE.Group();
-  glasses.position.set(0, 0.04, 0.62);
+  glasses.position.set(0, 0.04, 0.635);
   for (const side of [-1, 1] as const) {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 14, 36), matGlassesFrame);
+    const rim = new THREE.Mesh(geoRim, matGlassesFrame);
     rim.position.set(side * 0.245, 0, 0);
     glasses.add(rim);
 
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.228, 32), matGlassLens);
+    const lens = new THREE.Mesh(geoLens, matGlassLens);
     lens.position.set(side * 0.245, 0, 0.004);
     glasses.add(lens);
 
-    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.42), matGlassesFrame);
+    const temple = new THREE.Mesh(geoTemple, matGlassesFrame);
     temple.position.set(side * 0.5, 0.01, -0.2);
     temple.rotation.y = side * 0.22;
     glasses.add(temple);
@@ -541,13 +605,13 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   // ---- Articulated Two-Part Beak (lip-sync!) ----
   const beakUpper = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.21, 16), matBeak);
   beakUpper.rotation.x = Math.PI / 2 + 0.15;
-  beakUpper.position.set(0, -0.065, 0.65);
+  beakUpper.position.set(0, -0.068, 0.655);
   beakUpper.castShadow = true;
   headPivot.add(beakUpper);
 
   const beakLower = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.16, 16), matBeakDark);
   beakLower.rotation.x = Math.PI / 2 + 0.52;
-  beakLower.position.set(0, -0.14, 0.62);
+  beakLower.position.set(0, -0.142, 0.625);
   headPivot.add(beakLower);
 
   const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), matTongue);
@@ -557,7 +621,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
 
   // ---- Graduation Cap & Swinging Gold Tassel ----
   const capGroup = new THREE.Group();
-  capGroup.position.set(0, 0.48, -0.02);
+  capGroup.position.set(0, 0.49, -0.02);
   capGroup.rotation.set(-0.08, 0.04, 0.06);
 
   const skullcap = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.22, 32), matPurpleDeep);
@@ -565,7 +629,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   capGroup.add(skullcap);
 
   const boardShape = new THREE.Shape();
-  const hs = 0.58;
+  const hs = 0.59;
   boardShape.moveTo(-hs, -hs);
   boardShape.lineTo(hs, -hs);
   boardShape.lineTo(hs, hs);
@@ -591,7 +655,6 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   capButton.position.y = 0.19;
   capGroup.add(capButton);
 
-  // Gold cord running to edge + dangling tassel pivot
   const cordCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.19, 0),
     new THREE.Vector3(-0.34, 0.19, 0.12),
@@ -615,7 +678,6 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   headPivot.add(capGroup);
 
   // ---- Context Props Matching the Official Reference Sheet ----
-  // 1) Open purple book («أ ب ت») for Reading / Writing
   const propBook = new THREE.Group();
   propBook.position.set(0, -0.05, 0.72);
   propBook.rotation.x = -0.48;
@@ -625,10 +687,10 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   bookTexRight.anisotropy = maxAniso;
   const matBookL = new THREE.MeshStandardMaterial({ map: bookTexLeft, roughness: 0.65 });
   const matBookR = new THREE.MeshStandardMaterial({ map: bookTexRight, roughness: 0.65 });
-  const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.05), matBookL);
+  const coverL = new THREE.Mesh(geoBookCover, matBookL);
   coverL.position.set(-0.24, 0, 0);
   coverL.rotation.y = 0.28;
-  const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.05), matBookR);
+  const coverR = new THREE.Mesh(geoBookCover, matBookR);
   coverR.position.set(0.24, 0, 0);
   coverR.rotation.y = -0.28;
   const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.56, 12), matGold);
@@ -636,7 +698,6 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   propBook.visible = false;
   bodyPivot.add(propBook);
 
-  // 2) Shining Gold Star for Happy / Encouraging
   const propStar = new THREE.Group();
   const starGeo = new THREE.ExtrudeGeometry(createStarShape(0.26, 0.125, 5), {
     depth: 0.08,
@@ -653,7 +714,6 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   propStar.visible = false;
   bodyPivot.add(propStar);
 
-  // 3) Gold Trophy Cup for Celebrate
   const propTrophy = new THREE.Group();
   propTrophy.position.set(-0.78, 0.26, 0.36);
   const cup = new THREE.Mesh(
@@ -675,7 +735,7 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   );
   propTrophy.add(cup);
   for (const s of [-1, 1] as const) {
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 8, 16, Math.PI), matGold);
+    const handle = new THREE.Mesh(geoTrophyHandle, matGold);
     handle.rotation.z = s === 1 ? -Math.PI / 2 : Math.PI / 2;
     handle.position.set(s * 0.2, 0.39, 0);
     propTrophy.add(handle);
@@ -683,19 +743,15 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   propTrophy.visible = false;
   bodyPivot.add(propTrophy);
 
-  // 4) Purple Headphones for Listening
   const propHeadphones = new THREE.Group();
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.05, 12, 32, Math.PI), matPurpleDeep);
   band.position.set(0, 0.05, -0.02);
   propHeadphones.add(band);
   for (const s of [-1, 1] as const) {
-    const cupOuter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.17, 0.14, 20),
-      matPurpleDeep,
-    );
+    const cupOuter = new THREE.Mesh(geoHpCup, matPurpleDeep);
     cupOuter.rotation.z = Math.PI / 2;
     cupOuter.position.set(s * 0.67, 0.02, 0);
-    const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 10, 20), matPurpleLight);
+    const cushion = new THREE.Mesh(geoHpCushion, matPurpleLight);
     cushion.rotation.y = Math.PI / 2;
     cushion.position.set(s * 0.6, 0.02, 0);
     propHeadphones.add(cupOuter, cushion);
@@ -703,7 +759,6 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   propHeadphones.visible = false;
   headPivot.add(propHeadphones);
 
-  // 5) Floating gold sparkles for Excited / Celebrate
   const sparkles = new THREE.Group();
   const miniStarGeo = new THREE.ExtrudeGeometry(createStarShape(0.09, 0.04, 4), {
     depth: 0.02,
@@ -729,18 +784,26 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
     headPivot,
     wingLeft,
     wingRight,
+    footLeft,
+    footRight,
     beakUpper,
     beakLower,
     lidLeft: leftEye.lid,
     lidRight: rightEye.lid,
     eyeLeftGroup: leftEye.eyeGroup,
     eyeRightGroup: rightEye.eyeGroup,
+    pupilLeft: leftEye.pupilGroup,
+    pupilRight: rightEye.pupilGroup,
     browLeft,
     browRight,
+    lashLeft: leftEye.lash,
+    lashRight: rightEye.lash,
     happyArcLeft: leftEye.arc,
     happyArcRight: rightEye.arc,
     tasselPivot,
     tailGroup,
+    satchelPivot,
+    scarfTailPivot,
     propBook,
     propStar,
     propTrophy,
@@ -749,491 +812,735 @@ function buildNoorRig(renderer: THREE.WebGLRenderer): NoorRig {
   };
 }
 
-export function Noor3DCharacter({
-  state,
-  speaking,
-  interactive = true,
-  heightClassName = "h-[24rem] sm:h-[28rem]",
-  className,
-}: Noor3DCharacterProps) {
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef<NoorState>(state);
-  const speakingRef = useRef<boolean>(Boolean(speaking));
-  const [webglReady, setWebglReady] = useState(true);
-  const [globalSpeaking, setGlobalSpeaking] = useState(false);
+export const Noor3DCharacter = forwardRef<Noor3DCharacterHandle, Noor3DCharacterProps>(
+  function Noor3DCharacter(
+    {
+      state,
+      speaking,
+      interactive = true,
+      autoReturnToIdle = false,
+      onStateChange,
+      onReady,
+      heightClassName = "h-[24rem] sm:h-[28rem]",
+      className,
+    },
+    ref,
+  ) {
+    const mountRef = useRef<HTMLDivElement | null>(null);
+    const stateRef = useRef<NoorState>(state);
+    const stateElapsedRef = useRef(0);
+    const manualSpeakingRef = useRef<boolean | null>(null);
+    const propSpeakingRef = useRef<boolean>(Boolean(speaking));
+    const globalSpeakingRef = useRef<boolean>(false);
+    const autoReturnRef = useRef<boolean>(autoReturnToIdle);
+    const onStateChangeRef = useRef(onStateChange);
+    const onReadyRef = useRef(onReady);
+    const resetCameraFnRef = useRef<() => void>(() => {});
+    const pointerRef = useRef({ x: 0, y: 0, active: false });
 
-  stateRef.current = state;
-  speakingRef.current = Boolean(speaking) || globalSpeaking;
+    const [displayState, setDisplayState] = useState<NoorState>(state);
+    const [webglReady, setWebglReady] = useState(true);
 
-  useEffect(() => {
-    setGlobalSpeaking(getSpeechState().speaking);
-    return subscribeSpeechState((s) => setGlobalSpeaking(s.speaking));
-  }, []);
+    onStateChangeRef.current = onStateChange;
+    onReadyRef.current = onReady;
+    autoReturnRef.current = autoReturnToIdle;
+    propSpeakingRef.current = Boolean(speaking);
 
-  useEffect(() => {
-    const container = mountRef.current;
-    if (!container || !canCreateWebGL()) {
-      setWebglReady(false);
-      return;
-    }
+    // Sync declarative state prop changes cleanly
+    useEffect(() => {
+      if (stateRef.current !== state) {
+        stateRef.current = state;
+        stateElapsedRef.current = 0;
+        setDisplayState(state);
+      }
+    }, [state]);
 
-    const isSoftwareGl = detectSoftwareGl();
-    const width = Math.max(container.clientWidth, 260);
-    const height = Math.max(container.clientHeight, 260);
+    // Subscribe to live TTS / Web Speech speaking state for beak lip-sync
+    useEffect(() => {
+      globalSpeakingRef.current = getSpeechState().speaking;
+      return subscribeSpeechState((s) => {
+        globalSpeakingRef.current = s.speaking;
+      });
+    }, []);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf4effd);
-    scene.fog = new THREE.Fog(0xf4effd, 7.5, 16);
-
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
-    camera.position.set(0, 1.48, 5.15);
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: "high-performance",
+    // Stable imperative API object
+    const controllerRef = useRef<Noor3DCharacterHandle>({
+      setNoorState(next: NoorState) {
+        const changed = stateRef.current !== next;
+        stateRef.current = next;
+        stateElapsedRef.current = 0;
+        setDisplayState(next);
+        if (changed) onStateChangeRef.current?.(next);
+      },
+      setSpeaking(isSpeaking: boolean) {
+        manualSpeakingRef.current = isSpeaking;
+      },
+      getState() {
+        return stateRef.current;
+      },
+      resetCamera() {
+        resetCameraFnRef.current();
+      },
     });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(renderer.domElement);
 
-    // Mandatory studio environment map for metallic gold & glass lenses
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
+    useImperativeHandle(ref, () => controllerRef.current, []);
 
-    // Warm/cool 3-point studio lighting rig
-    const hemi = new THREE.HemisphereLight(0xf3edff, 0xd9c2f0, 1.05);
-    scene.add(hemi);
+    useEffect(() => {
+      onReadyRef.current?.(controllerRef.current);
+    }, []);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e5, 2.05);
-    keyLight.position.set(3.2, 5.4, 4.5);
-    keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 15;
-    keyLight.shadow.camera.left = -2.8;
-    keyLight.shadow.camera.right = 2.8;
-    keyLight.shadow.camera.top = 3.6;
-    keyLight.shadow.camera.bottom = -1.2;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
-    scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight(0xc9b1ff, 0.95);
-    rimLight.position.set(-3.4, 3.0, -3.5);
-    scene.add(rimLight);
-
-    // Soft pastel circular stage & radial contact shadow
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(6.5, 48),
-      new THREE.MeshStandardMaterial({ color: 0xebe3fa, roughness: 0.96, metalness: 0.0 }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    const shadowTex = createContactShadowTexture();
-    const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.1, 2.1),
-      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
-    );
-    contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.y = 0.008;
-    scene.add(contactShadow);
-
-    const rig = buildNoorRig(renderer);
-    scene.add(rig.root);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.06;
-    controls.enablePan = false;
-    controls.enabled = interactive;
-    controls.target.set(0, 1.18, 0);
-    controls.minDistance = 3.2;
-    controls.maxDistance = 7.5;
-    controls.minPolarAngle = Math.PI * 0.22;
-    controls.maxPolarAngle = Math.PI * 0.52;
-    controls.update();
-
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
-
-    let disposed = false;
-    let rafId = 0;
-    let timeoutId = 0;
-    let lastTime = performance.now();
-    let elapsed = 0;
-    let nextBlinkAt = 2.4;
-    let blinkAmount = 0;
-
-    function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync =
-        typeof gl.fenceSync === "function" ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
-      if (!sync) {
-        timeoutId = window.setTimeout(cb, 80);
+    useEffect(() => {
+      const container = mountRef.current;
+      if (!container || !canCreateWebGL()) {
+        setWebglReady(false);
         return;
       }
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          gl.deleteSync(sync);
+
+      const isSoftwareGl = detectSoftwareGl();
+      const width = Math.max(container.clientWidth, 260);
+      const height = Math.max(container.clientHeight, 260);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf4effd);
+      scene.fog = new THREE.Fog(0xf4effd, 7.5, 16);
+
+      const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
+      camera.position.copy(_defaultCamPos);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: "high-performance",
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Studio PBR environment reflections (gold tassel, trophy, glasses clearcoat)
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envTarget.texture;
+      pmremGenerator.dispose();
+
+      // Balanced warm/cool 3-point lighting rig
+      const hemi = new THREE.HemisphereLight(0xf6f0ff, 0xd9c2f0, 1.08);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xfff6e5, 2.05);
+      keyLight.position.set(3.2, 5.4, 4.5);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 15;
+      keyLight.shadow.camera.left = -2.8;
+      keyLight.shadow.camera.right = 2.8;
+      keyLight.shadow.camera.top = 3.6;
+      keyLight.shadow.camera.bottom = -1.2;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xc9b1ff, 0.95);
+      rimLight.position.set(-3.4, 3.0, -3.5);
+      scene.add(rimLight);
+
+      // Soft pastel studio pedestal & radial contact shadow
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(6.5, 48),
+        new THREE.MeshStandardMaterial({ color: 0xebe3fa, roughness: 0.96, metalness: 0.0 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const stageRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.12, 1.2, 48),
+        new THREE.MeshBasicMaterial({
+          color: 0xd3bdf5,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+        }),
+      );
+      stageRing.rotation.x = -Math.PI / 2;
+      stageRing.position.y = 0.005;
+      scene.add(stageRing);
+
+      const shadowTex = createContactShadowTexture();
+      const contactShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.15, 2.15),
+        new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
+      );
+      contactShadow.rotation.x = -Math.PI / 2;
+      contactShadow.position.y = 0.008;
+      scene.add(contactShadow);
+
+      const rig = buildNoorRig(renderer);
+      scene.add(rig.root);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = false;
+      controls.enabled = interactive;
+      controls.target.copy(_defaultTarget);
+      controls.minDistance = 3.2;
+      controls.maxDistance = 7.5;
+      controls.minPolarAngle = Math.PI * 0.22;
+      controls.maxPolarAngle = Math.PI * 0.52;
+      controls.update();
+
+      resetCameraFnRef.current = () => {
+        camera.position.copy(_defaultCamPos);
+        controls.target.copy(_defaultTarget);
+        controls.update();
+      };
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      let disposed = false;
+      let rafId = 0;
+      let timeoutId = 0;
+      let lastTime = performance.now();
+      let elapsed = 0;
+      let nextBlinkAt = 2.4;
+      let blinkAmount = 0;
+
+      // Passive pointer gaze tracking (desktop hover only, zero allocations)
+      const handlePointerMove = (e: PointerEvent) => {
+        if (isSoftwareGl || !container) return;
+        const rect = container.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        pointerRef.current.x = THREE.MathUtils.clamp(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -1,
+          1,
+        );
+        pointerRef.current.y = THREE.MathUtils.clamp(
+          -(((e.clientY - rect.top) / rect.height) * 2 - 1),
+          -1,
+          1,
+        );
+        pointerRef.current.active = true;
+      };
+      const handlePointerLeave = () => {
+        pointerRef.current.active = false;
+      };
+      if (!isSoftwareGl) {
+        container.addEventListener("pointermove", handlePointerMove, { passive: true });
+        container.addEventListener("pointerleave", handlePointerLeave, { passive: true });
+      }
+
+      function afterDraw(cb: () => void) {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        const sync =
+          typeof gl.fenceSync === "function"
+            ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+            : null;
+        if (!sync) {
+          timeoutId = window.setTimeout(cb, 80);
           return;
         }
-        const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (status === gl.UNSIGNALED) {
-          timeoutId = window.setTimeout(poll, 5);
-        } else {
-          gl.deleteSync(sync);
-          timeoutId = window.setTimeout(cb, 80);
+        gl.flush();
+        const poll = () => {
+          if (disposed) {
+            gl.deleteSync(sync);
+            return;
+          }
+          const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (status === gl.UNSIGNALED) {
+            timeoutId = window.setTimeout(poll, 5);
+          } else {
+            gl.deleteSync(sync);
+            timeoutId = window.setTimeout(cb, 80);
+          }
+        };
+        timeoutId = window.setTimeout(poll, 5);
+      }
+
+      function applyPose(dt: number, t: number) {
+        let active = stateRef.current;
+        const isSpeakingOverride = manualSpeakingRef.current;
+        const isTalking =
+          isSpeakingOverride !== null
+            ? isSpeakingOverride || active === "speaking"
+            : propSpeakingRef.current || globalSpeakingRef.current || active === "speaking";
+
+        // Auto-return transient emotion states smoothly to idle once finished (paused while talking)
+        stateElapsedRef.current += dt;
+        const transientLimit = TRANSIENT_STATE_DURATIONS[active];
+        if (
+          autoReturnRef.current &&
+          !isTalking &&
+          transientLimit !== undefined &&
+          stateElapsedRef.current >= transientLimit
+        ) {
+          active = "idle";
+          stateRef.current = "idle";
+          stateElapsedRef.current = 0;
+          setDisplayState("idle");
+          onStateChangeRef.current?.("idle");
         }
-      };
-      timeoutId = window.setTimeout(poll, 5);
-    }
 
-    function applyPose(dt: number, t: number) {
-      const active = stateRef.current;
-      const isTalking = speakingRef.current || active === "speaking";
-
-      // Natural periodic blinking
-      if (t >= nextBlinkAt) {
-        blinkAmount = 1;
-        nextBlinkAt = t + 2.6 + Math.random() * 2.4;
-      }
-      blinkAmount = THREE.MathUtils.damp(blinkAmount, 0, 14, dt);
-
-      // Base targets per state (16 states!)
-      let bodyY = 0.72 + Math.sin(t * 2.1) * 0.022;
-      let bodyScaleY = 1 + Math.sin(t * 2.1) * 0.018;
-      let bodyRotZ = Math.sin(t * 1.1) * 0.025;
-      let headRotX = 0.02;
-      let headRotY = Math.sin(t * 0.85) * 0.06;
-      let headRotZ = Math.sin(t * 1.2) * 0.03;
-      let wingLZ = 0.14 + Math.sin(t * 2.1) * 0.035;
-      let wingLX = 0;
-      let wingRZ = -0.14 - Math.sin(t * 2.1) * 0.035;
-      let wingRX = 0;
-      let browAngle = 0.12;
-      let browY = 0.28;
-      let useHappyEyes = false;
-      let winkRight = false;
-      let forceLid = blinkAmount * 0.92;
-      let eyeScale = 1.0;
-
-      // Context props
-      rig.propBook.visible = active === "reading" || active === "writing";
-      rig.propStar.visible = active === "happy" || active === "encouraging";
-      rig.propTrophy.visible = active === "celebrate";
-      rig.propHeadphones.visible = active === "listening";
-      rig.sparkles.visible = active === "excited" || active === "celebrate";
-
-      switch (active) {
-        case "greeting":
-          wingRZ = -1.65 + Math.sin(t * 9.5) * 0.35;
-          headRotZ = -0.09;
-          bodyY += Math.abs(Math.sin(t * 4.2)) * 0.04;
-          break;
-        case "happy":
-          useHappyEyes = true;
-          bodyY += Math.abs(Math.sin(t * 5.2)) * 0.075;
-          wingLZ = 0.65 + Math.sin(t * 6.5) * 0.18;
-          wingRZ = -0.65 - Math.sin(t * 6.5) * 0.18;
-          browY = 0.31;
-          break;
-        case "thinking":
-          headRotZ = 0.16;
-          headRotY = 0.16 + Math.sin(t * 1.2) * 0.08;
-          wingRZ = -1.25;
-          wingRX = -0.58;
-          browAngle = -0.22;
-          browY = 0.31;
-          break;
-        case "excited":
-          bodyY += Math.abs(Math.sin(t * 8.5)) * 0.13;
-          wingLZ = 1.35 + Math.sin(t * 11) * 0.25;
-          wingRZ = -1.35 - Math.sin(t * 11) * 0.25;
-          eyeScale = 1.12;
-          browY = 0.33;
-          winkRight = Math.sin(t * 2.5) > 0.72;
-          break;
-        case "surprised":
-          eyeScale = 1.18;
-          browY = 0.35;
-          browAngle = 0.0;
-          wingLZ = 0.9;
-          wingRZ = -0.9;
-          bodyScaleY = 1.06;
-          break;
-        case "encouraging":
-          headRotZ = -0.08 + Math.sin(t * 2.5) * 0.05;
-          winkRight = true;
-          wingRZ = -0.95;
-          wingRX = -0.35;
-          browY = 0.3;
-          break;
-        case "incorrect":
-          headRotZ = -0.14;
-          headRotY = Math.sin(t * 4.5) * 0.11;
-          browAngle = -0.3;
-          browY = 0.27;
-          wingLZ = 0.06;
-          wingRZ = -0.06;
-          bodyScaleY = 0.96;
-          break;
-        case "hint":
-          headRotZ = 0.12;
-          wingLZ = 1.25 + Math.sin(t * 4.8) * 0.14;
-          wingLX = -0.28;
-          browY = 0.32;
-          browAngle = 0.05;
-          break;
-        case "celebrate":
-          useHappyEyes = true;
-          bodyY += Math.abs(Math.sin(t * 6.8)) * 0.14;
-          bodyRotZ = Math.sin(t * 3.4) * 0.08;
-          // Hold trophy with left wing while right wing waves/cheers!
-          wingLZ = 1.42;
-          wingRZ = -1.6 + Math.sin(t * 10.5) * 0.3;
-          break;
-        case "reading":
-          headRotX = 0.26 + Math.sin(t * 1.4) * 0.04;
-          headRotY = Math.sin(t * 1.8) * 0.12;
-          wingLX = -0.62;
-          wingRX = -0.62;
-          wingLZ = 0.42;
-          wingRZ = -0.42;
-          break;
-        case "listening":
-          forceLid = 0.85;
-          headRotZ = Math.sin(t * 2.2) * 0.1;
-          headRotX = 0.05;
-          wingLX = -0.38;
-          wingRX = -0.38;
-          wingLZ = 0.65;
-          wingRZ = -0.65;
-          break;
-        case "speaking":
-          headRotX = Math.sin(t * 5.2) * 0.05;
-          wingLZ = 0.42 + Math.sin(t * 4.8) * 0.14;
-          wingRZ = -0.42 - Math.sin(t * 4.8) * 0.14;
-          break;
-        case "teaching":
-          wingRZ = -1.38 + Math.sin(t * 3.6) * 0.18;
-          wingRX = -0.35;
-          headRotY = -0.08 + Math.sin(t * 1.6) * 0.08;
-          browY = 0.31;
-          break;
-        case "writing":
-          headRotX = 0.22;
-          wingRX = -0.65;
-          wingRZ = -0.5 + Math.sin(t * 6.0) * 0.16;
-          wingLX = -0.45;
-          wingLZ = 0.38;
-          break;
-        case "goodbye":
-          wingLZ = 1.65 + Math.sin(t * 8.0) * 0.35;
-          headRotZ = 0.1;
-          bodyRotZ = Math.sin(t * 3.0) * 0.05;
-          break;
-        case "idle":
-        default:
-          break;
-      }
-
-      // Smooth exponential damping across all joints
-      const d = 8.5;
-      rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, bodyY, d, dt);
-      rig.bodyPivot.scale.y = THREE.MathUtils.damp(rig.bodyPivot.scale.y, bodyScaleY, d, dt);
-      rig.bodyPivot.rotation.z = THREE.MathUtils.damp(rig.bodyPivot.rotation.z, bodyRotZ, d, dt);
-      rig.headPivot.rotation.x = THREE.MathUtils.damp(rig.headPivot.rotation.x, headRotX, d, dt);
-      rig.headPivot.rotation.y = THREE.MathUtils.damp(rig.headPivot.rotation.y, headRotY, d, dt);
-      rig.headPivot.rotation.z = THREE.MathUtils.damp(rig.headPivot.rotation.z, headRotZ, d, dt);
-      rig.wingLeft.rotation.z = THREE.MathUtils.damp(rig.wingLeft.rotation.z, wingLZ, d, dt);
-      rig.wingLeft.rotation.x = THREE.MathUtils.damp(rig.wingLeft.rotation.x, wingLX, d, dt);
-      rig.wingRight.rotation.z = THREE.MathUtils.damp(rig.wingRight.rotation.z, wingRZ, d, dt);
-      rig.wingRight.rotation.x = THREE.MathUtils.damp(rig.wingRight.rotation.x, wingRX, d, dt);
-      rig.browLeft.rotation.z = THREE.MathUtils.damp(
-        rig.browLeft.rotation.z,
-        Math.PI / 2 - browAngle,
-        d,
-        dt,
-      );
-      rig.browRight.rotation.z = THREE.MathUtils.damp(
-        rig.browRight.rotation.z,
-        Math.PI / 2 + browAngle,
-        d,
-        dt,
-      );
-      rig.browLeft.position.y = THREE.MathUtils.damp(rig.browLeft.position.y, browY, d, dt);
-      rig.browRight.position.y = THREE.MathUtils.damp(rig.browRight.position.y, browY, d, dt);
-
-      // Eyes / happy arcs / wink
-      rig.happyArcLeft.visible = useHappyEyes;
-      rig.happyArcRight.visible = useHappyEyes || winkRight;
-      rig.lidLeft.scale.y = THREE.MathUtils.damp(
-        rig.lidLeft.scale.y,
-        useHappyEyes ? 0.01 : Math.max(0.1, forceLid),
-        18,
-        dt,
-      );
-      rig.lidRight.scale.y = THREE.MathUtils.damp(
-        rig.lidRight.scale.y,
-        useHappyEyes || winkRight ? 0.01 : Math.max(0.1, forceLid),
-        18,
-        dt,
-      );
-      rig.eyeLeftGroup.scale.setScalar(
-        THREE.MathUtils.damp(rig.eyeLeftGroup.scale.x, eyeScale, 10, dt),
-      );
-      rig.eyeRightGroup.scale.setScalar(
-        THREE.MathUtils.damp(rig.eyeRightGroup.scale.x, eyeScale, 10, dt),
-      );
-
-      // Beak lip-sync synchronized to live speech state
-      const beakOpen = isTalking
-        ? 0.25 + Math.abs(Math.sin(t * 16)) * 0.45
-        : active === "surprised"
-          ? 0.42
-          : active === "happy" || active === "celebrate" || active === "greeting"
-            ? 0.2
-            : 0.0;
-      rig.beakLower.rotation.x = THREE.MathUtils.damp(
-        rig.beakLower.rotation.x,
-        Math.PI / 2 + 0.34 + beakOpen,
-        20,
-        dt,
-      );
-      rig.beakUpper.rotation.x = THREE.MathUtils.damp(
-        rig.beakUpper.rotation.x,
-        Math.PI / 2 + 0.14 - beakOpen * 0.22,
-        20,
-        dt,
-      );
-
-      // Secondary tassel sway & tail wag
-      rig.tasselPivot.rotation.z = Math.sin(t * 2.8) * 0.14 + bodyRotZ * -1.4;
-      rig.tailGroup.rotation.y = Math.sin(t * 2.4) * 0.12;
-
-      // Floating props gentle spin
-      if (rig.propStar.visible) {
-        rig.propStar.rotation.y = t * 1.4;
-        rig.propStar.position.y = 0.14 + Math.sin(t * 3.2) * 0.06;
-      }
-      if (rig.sparkles.visible) {
-        rig.sparkles.rotation.y = t * 0.9;
-        for (let i = 0; i < rig.sparkles.children.length; i++) {
-          const child = rig.sparkles.children[i]!;
-          child.rotation.z = t * (i % 2 === 0 ? 1.8 : -1.8);
+        // Natural automatic random blinking
+        if (t >= nextBlinkAt) {
+          blinkAmount = 1;
+          nextBlinkAt = t + 2.4 + Math.random() * 2.6;
         }
-      }
-      // Gentle ground shadow breathing sync
-      const shadowScale = 1.0 - (bodyY - 0.72) * 0.7;
-      _targetVec.set(shadowScale, shadowScale, shadowScale);
-      contactShadow.scale.lerp(_targetVec, 0.2);
-    }
+        blinkAmount = THREE.MathUtils.damp(blinkAmount, 0, 15, dt);
 
-    function tick() {
-      if (disposed) return;
-      const now = performance.now();
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-      elapsed += dt;
+        // Pointer look offset (gentle & subtle)
+        const gazeX = pointerRef.current.active ? pointerRef.current.x : 0;
+        const gazeY = pointerRef.current.active ? pointerRef.current.y : 0;
 
-      applyPose(dt, elapsed);
-      controls.update();
-      renderer.render(scene, camera);
+        // Base targets per state (all 16 states)
+        let bodyY = 0.72 + Math.sin(t * 2.1) * 0.022;
+        let bodyScaleY = 1 + Math.sin(t * 2.1) * 0.018;
+        let bodyRotZ = Math.sin(t * 1.1) * 0.022;
+        let headRotX = 0.02 - gazeY * 0.07;
+        let headRotY = Math.sin(t * 0.85) * 0.055 + gazeX * 0.14;
+        let headRotZ = Math.sin(t * 1.2) * 0.028;
+        let wingLZ = 0.14 + Math.sin(t * 2.1) * 0.035;
+        let wingLX = 0;
+        let wingRZ = -0.14 - Math.sin(t * 2.1) * 0.035;
+        let wingRX = 0;
+        let footLY = 0.07;
+        let footRY = 0.07;
+        let footLRotX = 0;
+        let footRRotX = 0;
+        let browAngle = 0.12;
+        let browY = 0.29;
+        let useHappyEyes = false;
+        let winkRight = false;
+        let forceLid = blinkAmount * 0.94;
+        let eyeScale = 1.0;
+        let pupilOffsetX = gazeX * 0.028;
+        let pupilOffsetY = gazeY * 0.022;
 
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    }
+        // Context props
+        rig.propBook.visible = active === "reading" || active === "writing";
+        rig.propStar.visible = active === "happy" || active === "encouraging";
+        rig.propTrophy.visible = active === "celebrate";
+        rig.propHeadphones.visible = active === "listening";
+        rig.sparkles.visible = active === "excited" || active === "celebrate";
 
-    const handleResize = () => {
-      if (disposed || !container) return;
-      const w = Math.max(container.clientWidth, 240);
-      const h = Math.max(container.clientHeight, 240);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
+        switch (active) {
+          case "greeting":
+            wingRZ = -1.65 + Math.sin(t * 9.5) * 0.35;
+            headRotZ = -0.09;
+            bodyY += Math.abs(Math.sin(t * 4.2)) * 0.04;
+            footRY = 0.07 + Math.max(0, Math.sin(t * 4.2)) * 0.04;
+            footRRotX = Math.max(0, Math.sin(t * 4.2)) * -0.16;
+            break;
+          case "happy":
+            useHappyEyes = true;
+            bodyY += Math.abs(Math.sin(t * 5.2)) * 0.075;
+            wingLZ = 0.65 + Math.sin(t * 6.5) * 0.18;
+            wingRZ = -0.65 - Math.sin(t * 6.5) * 0.18;
+            footLY = 0.07 + Math.max(0, Math.sin(t * 5.2)) * 0.055;
+            footRY = 0.07 + Math.max(0, -Math.sin(t * 5.2)) * 0.055;
+            browY = 0.32;
+            break;
+          case "thinking":
+            headRotZ = 0.16;
+            headRotY = 0.16 + Math.sin(t * 1.2) * 0.08;
+            wingRZ = -1.25;
+            wingRX = -0.58;
+            browAngle = -0.22;
+            browY = 0.32;
+            pupilOffsetX = 0.032;
+            pupilOffsetY = 0.032;
+            break;
+          case "excited":
+            bodyY += Math.abs(Math.sin(t * 8.5)) * 0.13;
+            wingLZ = 1.35 + Math.sin(t * 11) * 0.25;
+            wingRZ = -1.35 - Math.sin(t * 11) * 0.25;
+            footLY = 0.07 + Math.abs(Math.sin(t * 8.5)) * 0.08;
+            footRY = 0.07 + Math.abs(Math.sin(t * 8.5)) * 0.08;
+            footLRotX = -0.15;
+            footRRotX = -0.15;
+            eyeScale = 1.12;
+            browY = 0.34;
+            winkRight = Math.sin(t * 2.5) > 0.72;
+            break;
+          case "surprised":
+            eyeScale = 1.18;
+            browY = 0.36;
+            browAngle = 0.0;
+            wingLZ = 0.9;
+            wingRZ = -0.9;
+            bodyScaleY = 1.06;
+            bodyY += 0.03;
+            footLRotX = 0.1;
+            footRRotX = 0.1;
+            break;
+          case "encouraging":
+            headRotZ = -0.08 + Math.sin(t * 2.5) * 0.05;
+            winkRight = true;
+            wingRZ = -0.95;
+            wingRX = -0.35;
+            browY = 0.31;
+            footLY = 0.07 + Math.max(0, Math.sin(t * 3.0)) * 0.025;
+            break;
+          case "incorrect":
+            headRotZ = -0.14;
+            headRotY = Math.sin(t * 4.5) * 0.11;
+            browAngle = -0.3;
+            browY = 0.27;
+            wingLZ = 0.06;
+            wingRZ = -0.06;
+            bodyScaleY = 0.96;
+            pupilOffsetY = -0.015;
+            break;
+          case "hint":
+            headRotZ = 0.12;
+            wingLZ = 1.25 + Math.sin(t * 4.8) * 0.14;
+            wingLX = -0.28;
+            browY = 0.33;
+            browAngle = 0.05;
+            pupilOffsetX = -0.028;
+            break;
+          case "celebrate":
+            useHappyEyes = true;
+            bodyY += Math.abs(Math.sin(t * 6.8)) * 0.14;
+            bodyRotZ = Math.sin(t * 3.4) * 0.08;
+            wingLZ = 1.42;
+            wingRZ = -1.6 + Math.sin(t * 10.5) * 0.3;
+            footLY = 0.07 + Math.max(0, Math.sin(t * 6.8)) * 0.095;
+            footRY = 0.07 + Math.max(0, -Math.sin(t * 6.8)) * 0.095;
+            footLRotX = -0.22;
+            footRRotX = -0.12;
+            break;
+          case "reading":
+            headRotX = 0.26 + Math.sin(t * 1.4) * 0.04;
+            headRotY = Math.sin(t * 1.8) * 0.12;
+            wingLX = -0.62;
+            wingRX = -0.62;
+            wingLZ = 0.42;
+            wingRZ = -0.42;
+            pupilOffsetX = Math.sin(t * 2.2) * 0.024;
+            pupilOffsetY = -0.028;
+            break;
+          case "listening":
+            forceLid = 0.85;
+            headRotZ = Math.sin(t * 2.2) * 0.1;
+            headRotX = 0.05;
+            wingLX = -0.38;
+            wingRX = -0.38;
+            wingLZ = 0.65;
+            wingRZ = -0.65;
+            footRRotX = Math.sin(t * 5.2) * 0.12;
+            break;
+          case "speaking":
+            headRotX = Math.sin(t * 5.2) * 0.05;
+            wingLZ = 0.42 + Math.sin(t * 4.8) * 0.14;
+            wingRZ = -0.42 - Math.sin(t * 4.8) * 0.14;
+            break;
+          case "teaching":
+            wingRZ = -1.38 + Math.sin(t * 3.6) * 0.18;
+            wingRX = -0.35;
+            headRotY = -0.08 + Math.sin(t * 1.6) * 0.08;
+            browY = 0.32;
+            break;
+          case "writing":
+            headRotX = 0.22;
+            wingRX = -0.65;
+            wingRZ = -0.5 + Math.sin(t * 6.0) * 0.16;
+            wingLX = -0.45;
+            wingLZ = 0.38;
+            pupilOffsetY = -0.026;
+            break;
+          case "goodbye":
+            wingLZ = 1.65 + Math.sin(t * 8.0) * 0.35;
+            headRotZ = 0.1;
+            bodyRotZ = Math.sin(t * 3.0) * 0.05;
+            footLY = 0.07 + Math.max(0, Math.sin(t * 3.0)) * 0.035;
+            break;
+          case "idle":
+          default:
+            break;
+        }
 
-    window.addEventListener("resize", handleResize);
-    tick();
+        // Smooth exponential damping across all joints
+        const d = 8.5;
+        rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, bodyY, d, dt);
+        rig.bodyPivot.scale.y = THREE.MathUtils.damp(rig.bodyPivot.scale.y, bodyScaleY, d, dt);
+        rig.bodyPivot.rotation.z = THREE.MathUtils.damp(rig.bodyPivot.rotation.z, bodyRotZ, d, dt);
 
-    return () => {
-      disposed = true;
-      window.removeEventListener("resize", handleResize);
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timeoutId);
-      controls.dispose();
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            if ("map" in m && m.map instanceof THREE.Texture) m.map.dispose();
-            m.dispose();
+        rig.headPivot.rotation.x = THREE.MathUtils.damp(rig.headPivot.rotation.x, headRotX, d, dt);
+        rig.headPivot.rotation.y = THREE.MathUtils.damp(rig.headPivot.rotation.y, headRotY, d, dt);
+        rig.headPivot.rotation.z = THREE.MathUtils.damp(rig.headPivot.rotation.z, headRotZ, d, dt);
+
+        rig.wingLeft.rotation.z = THREE.MathUtils.damp(rig.wingLeft.rotation.z, wingLZ, d, dt);
+        rig.wingLeft.rotation.x = THREE.MathUtils.damp(rig.wingLeft.rotation.x, wingLX, d, dt);
+        rig.wingRight.rotation.z = THREE.MathUtils.damp(rig.wingRight.rotation.z, wingRZ, d, dt);
+        rig.wingRight.rotation.x = THREE.MathUtils.damp(rig.wingRight.rotation.x, wingRX, d, dt);
+
+        rig.footLeft.position.y = THREE.MathUtils.damp(rig.footLeft.position.y, footLY, 12, dt);
+        rig.footRight.position.y = THREE.MathUtils.damp(rig.footRight.position.y, footRY, 12, dt);
+        rig.footLeft.rotation.x = THREE.MathUtils.damp(rig.footLeft.rotation.x, footLRotX, 12, dt);
+        rig.footRight.rotation.x = THREE.MathUtils.damp(
+          rig.footRight.rotation.x,
+          footRRotX,
+          12,
+          dt,
+        );
+
+        rig.browLeft.rotation.z = THREE.MathUtils.damp(
+          rig.browLeft.rotation.z,
+          Math.PI / 2 - browAngle,
+          d,
+          dt,
+        );
+        rig.browRight.rotation.z = THREE.MathUtils.damp(
+          rig.browRight.rotation.z,
+          Math.PI / 2 + browAngle,
+          d,
+          dt,
+        );
+        rig.browLeft.position.y = THREE.MathUtils.damp(rig.browLeft.position.y, browY, d, dt);
+        rig.browRight.position.y = THREE.MathUtils.damp(rig.browRight.position.y, browY, d, dt);
+
+        // Eyes, gaze pupils, eyelashes, happy arcs & wink
+        rig.happyArcLeft.visible = useHappyEyes;
+        rig.happyArcRight.visible = useHappyEyes || winkRight;
+        rig.lashLeft.visible = !useHappyEyes;
+        rig.lashRight.visible = !useHappyEyes && !winkRight;
+        rig.pupilLeft.position.x = THREE.MathUtils.damp(
+          rig.pupilLeft.position.x,
+          pupilOffsetX,
+          10,
+          dt,
+        );
+        rig.pupilLeft.position.y = THREE.MathUtils.damp(
+          rig.pupilLeft.position.y,
+          pupilOffsetY,
+          10,
+          dt,
+        );
+        rig.pupilRight.position.x = THREE.MathUtils.damp(
+          rig.pupilRight.position.x,
+          pupilOffsetX,
+          10,
+          dt,
+        );
+        rig.pupilRight.position.y = THREE.MathUtils.damp(
+          rig.pupilRight.position.y,
+          pupilOffsetY,
+          10,
+          dt,
+        );
+        rig.lidLeft.scale.y = THREE.MathUtils.damp(
+          rig.lidLeft.scale.y,
+          useHappyEyes ? 0.01 : Math.max(0.1, forceLid),
+          18,
+          dt,
+        );
+        rig.lidRight.scale.y = THREE.MathUtils.damp(
+          rig.lidRight.scale.y,
+          useHappyEyes || winkRight ? 0.01 : Math.max(0.1, forceLid),
+          18,
+          dt,
+        );
+        rig.eyeLeftGroup.scale.setScalar(
+          THREE.MathUtils.damp(rig.eyeLeftGroup.scale.x, eyeScale, 10, dt),
+        );
+        rig.eyeRightGroup.scale.setScalar(
+          THREE.MathUtils.damp(rig.eyeRightGroup.scale.x, eyeScale, 10, dt),
+        );
+
+        // Two-part beak lip-sync synced with speaking API or live TTS audio
+        const beakOpen = isTalking
+          ? 0.22 + Math.abs(Math.sin(t * 16.5)) * 0.44
+          : active === "surprised"
+            ? 0.42
+            : active === "happy" || active === "celebrate" || active === "greeting"
+              ? 0.2
+              : 0.0;
+        rig.beakLower.rotation.x = THREE.MathUtils.damp(
+          rig.beakLower.rotation.x,
+          Math.PI / 2 + 0.34 + beakOpen,
+          20,
+          dt,
+        );
+        rig.beakUpper.rotation.x = THREE.MathUtils.damp(
+          rig.beakUpper.rotation.x,
+          Math.PI / 2 + 0.14 - beakOpen * 0.22,
+          20,
+          dt,
+        );
+
+        // Secondary motion: tassel pendulum, tail wag, satchel & scarf flutter
+        const tasselTargetZ =
+          Math.sin(t * 2.8) * 0.14 + bodyRotZ * -1.4 - rig.headPivot.rotation.z * 0.65;
+        rig.tasselPivot.rotation.z = THREE.MathUtils.damp(
+          rig.tasselPivot.rotation.z,
+          tasselTargetZ,
+          7,
+          dt,
+        );
+        rig.tasselPivot.rotation.x = THREE.MathUtils.damp(
+          rig.tasselPivot.rotation.x,
+          Math.sin(t * 2.2) * 0.06,
+          7,
+          dt,
+        );
+        rig.tailGroup.rotation.y = Math.sin(t * 2.4) * 0.12;
+        rig.satchelPivot.rotation.z = THREE.MathUtils.damp(
+          rig.satchelPivot.rotation.z,
+          -0.08 - bodyRotZ * 1.15 + Math.sin(t * 2.6) * 0.04,
+          7,
+          dt,
+        );
+        rig.scarfTailPivot.rotation.z = THREE.MathUtils.damp(
+          rig.scarfTailPivot.rotation.z,
+          Math.sin(t * 3.1) * 0.08 - bodyRotZ * 0.85,
+          7,
+          dt,
+        );
+
+        // Floating props gentle spin
+        if (rig.propStar.visible) {
+          rig.propStar.rotation.y = t * 1.4;
+          rig.propStar.position.y = 0.14 + Math.sin(t * 3.2) * 0.06;
+        }
+        if (rig.sparkles.visible) {
+          rig.sparkles.rotation.y = t * 0.9;
+          for (let i = 0; i < rig.sparkles.children.length; i++) {
+            const child = rig.sparkles.children[i]!;
+            child.rotation.z = t * (i % 2 === 0 ? 1.8 : -1.8);
           }
         }
-      });
-      shadowTex.dispose();
-      envTarget.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentElement === container) {
-        container.removeChild(renderer.domElement);
+
+        // Ground contact shadow responds to vertical bounce
+        const shadowScale = 1.0 - (bodyY - 0.72) * 0.75;
+        _shadowScaleVec.set(shadowScale, shadowScale, shadowScale);
+        contactShadow.scale.lerp(_shadowScaleVec, 0.2);
       }
-    };
-  }, [interactive]);
 
-  const spec = getNoorStateSpec(state);
+      function tick() {
+        if (disposed) return;
+        const now = performance.now();
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        elapsed += dt;
 
-  if (!webglReady) {
+        applyPose(dt, elapsed);
+        controls.update();
+        renderer.render(scene, camera);
+
+        if (isSoftwareGl) {
+          afterDraw(tick);
+        } else {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      }
+
+      const handleResize = () => {
+        if (disposed || !container) return;
+        const w = Math.max(container.clientWidth, 240);
+        const h = Math.max(container.clientHeight, 240);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      };
+
+      const resizeObserver =
+        typeof ResizeObserver !== "undefined" ? new ResizeObserver(handleResize) : null;
+      resizeObserver?.observe(container);
+      window.addEventListener("resize", handleResize);
+      tick();
+
+      return () => {
+        disposed = true;
+        resizeObserver?.disconnect();
+        window.removeEventListener("resize", handleResize);
+        if (!isSoftwareGl) {
+          container.removeEventListener("pointermove", handlePointerMove);
+          container.removeEventListener("pointerleave", handlePointerLeave);
+        }
+        window.cancelAnimationFrame(rafId);
+        window.clearTimeout(timeoutId);
+        controls.dispose();
+
+        // Deduplicated disposal for shared geometries, materials, and textures
+        const disposedGeos = new Set<THREE.BufferGeometry>();
+        const disposedMats = new Set<THREE.Material>();
+        const disposedTex = new Set<THREE.Texture>();
+        scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            if (!disposedGeos.has(obj.geometry)) {
+              disposedGeos.add(obj.geometry);
+              obj.geometry.dispose();
+            }
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              if (!disposedMats.has(m)) {
+                disposedMats.add(m);
+                if ("map" in m && m.map instanceof THREE.Texture && !disposedTex.has(m.map)) {
+                  disposedTex.add(m.map);
+                  m.map.dispose();
+                }
+                m.dispose();
+              }
+            }
+          }
+        });
+        if (!disposedTex.has(shadowTex)) shadowTex.dispose();
+        envTarget.dispose();
+        renderer.dispose();
+        if (renderer.domElement.parentElement === container) {
+          container.removeChild(renderer.domElement);
+        }
+      };
+    }, [interactive]);
+
+    const spec = getNoorStateSpec(displayState);
+
+    if (!webglReady) {
+      return (
+        <div
+          className={cn(
+            "flex flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-secondary/45 p-6 text-center",
+            heightClassName,
+            className,
+          )}
+          role="img"
+          aria-label={`معاينة شخصية نور ثلاثية الأبعاد — حالة: ${spec.label}`}
+        >
+          <img
+            src={NOOR_SHEET_REF}
+            alt="الورقة المرجعية الرسمية لشخصية نور"
+            className="max-h-48 w-auto rounded-2xl object-contain shadow-soft"
+          />
+          <p className="font-display text-base font-bold text-primary">
+            حالة نور: {spec.label} ({spec.english})
+          </p>
+          <p className="text-xs text-muted-foreground">
+            عرض WebGL ثلاثي الأبعاد غير متاح في هذا المتصفح، لذا تُعرض الصورة المرجعية الرسمية.
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div
         className={cn(
-          "flex flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-secondary/45 p-6 text-center",
+          "relative w-full overflow-hidden rounded-3xl border-2 border-primary/25 bg-secondary/40",
           heightClassName,
           className,
         )}
         role="img"
-        aria-label={`معاينة شخصية نور ثلاثية الأبعاد — حالة: ${spec.label}`}
+        aria-label={`نموذج نور ثلاثي الأبعاد — الحالة الحالية: ${spec.label}`}
       >
-        <img
-          src={NOOR_SHEET_REF}
-          alt="الورقة المرجعية الرسمية لشخصية نور"
-          className="max-h-48 w-auto rounded-2xl object-contain shadow-soft"
-        />
-        <p className="font-display text-base font-bold text-primary">
-          حالة نور: {spec.label} ({spec.english})
-        </p>
-        <p className="text-xs text-muted-foreground">
-          عرض WebGL ثلاثي الأبعاد غير متاح في هذا المتصفح، لذا تُعرض الصورة المرجعية الرسمية.
-        </p>
+        <div ref={mountRef} className="size-full cursor-grab active:cursor-grabbing" />
       </div>
     );
-  }
-
-  return (
-    <div
-      className={cn(
-        "relative w-full overflow-hidden rounded-3xl border-2 border-primary/25 bg-secondary/40",
-        heightClassName,
-        className,
-      )}
-      role="img"
-      aria-label={`نموذج نور ثلاثي الأبعاد — الحالة الحالية: ${spec.label}`}
-    >
-      <div ref={mountRef} className="size-full cursor-grab active:cursor-grabbing" />
-    </div>
-  );
-}
+  },
+);

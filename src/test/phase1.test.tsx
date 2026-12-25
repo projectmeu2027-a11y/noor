@@ -9,6 +9,7 @@ import {
   recordGameAttempt,
 } from "@/lib/game-attempts";
 import { generateNoorReply } from "@/lib/noor-assistant-engine";
+import { NOOR_STATES } from "@/lib/noor-states";
 import { renderAt } from "./render-at";
 
 describe("Phase 1 arabic letters engine", () => {
@@ -88,10 +89,36 @@ describe("Phase 1 UI routes", () => {
     }
   });
 
-  it("renders /noor-preview unified official Noor studio with 16 states, reaction sound button, and voice lab", async () => {
+  it("contains all 14 requested Noor 3D animation states plus hint and teaching (16 total)", () => {
+    const ids = NOOR_STATES.map((s) => s.id);
+    const required = [
+      "idle",
+      "greeting",
+      "happy",
+      "thinking",
+      "excited",
+      "surprised",
+      "encouraging",
+      "incorrect",
+      "celebrate",
+      "speaking",
+      "listening",
+      "reading",
+      "writing",
+      "goodbye",
+    ];
+    for (const id of required) {
+      expect(ids).toContain(id);
+    }
+    expect(NOOR_STATES).toHaveLength(16);
+  });
+
+  it("renders /noor-preview unified 3D + 2D Noor studio with 16 states, speaking toggle, auto-idle toggle, and reaction sound button", async () => {
     renderAt("/noor-preview");
 
-    expect(await screen.findByText("استوديو الشخصية الرسمية الموحّدة لنور")).toBeInTheDocument();
+    expect(
+      await screen.findByText("استوديو الشخصية الرسمية الموحّدة لنور (3D تفاعلي + 2D)"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "أيقونة نور الرسمية (2D)" })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "نور الرسمية: ترحيب (Greeting)" }),
@@ -100,6 +127,15 @@ describe("Phase 1 UI routes", () => {
       screen.getByRole("heading", { name: "الصورتان المرجعيتان لشخصية نور" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "اسمع صوت الرياكشن" })).toBeInTheDocument();
+
+    const speakToggle = screen.getByRole("button", { name: "تجربة حركة المنقار (تحدّث)" });
+    fireEvent.click(speakToggle);
+    expect(await screen.findByRole("button", { name: "إيقاف حركة المنقار" })).toBeInTheDocument();
+
+    const autoIdleToggle = screen.getByRole("button", {
+      name: "العودة التلقائية لـ idle: مفعّلة",
+    });
+    expect(autoIdleToggle).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "احتفال وتصفيق" }));
     expect(
