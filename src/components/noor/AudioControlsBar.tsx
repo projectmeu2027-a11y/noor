@@ -6,23 +6,26 @@ import { toArabicDigits } from "@/lib/arabic";
 import {
   getAudioPreferences,
   getPlaybackState,
-  NOOR_UNIT1_WELCOME_AUDIO_URL,
   playAudioFile,
+  playNoorClip,
   stopAudio,
   subscribeAudioPreferences,
   subscribePlaybackState,
   updateAudioPreferences,
 } from "@/lib/audio";
+import { getNoorVoiceClip, type NoorVoiceClipId } from "@/lib/noor-voice-registry";
 import { cn } from "@/lib/utils";
 
 export function AudioControlsBar({
-  audioUrl = NOOR_UNIT1_WELCOME_AUDIO_URL,
+  clipId = "welcome_full",
+  audioUrl,
   playLabel = "استمع إلى نور",
   replayLabel = "إعادة الاستماع",
   showPlayButton = true,
   compact = false,
   className,
 }: {
+  clipId?: NoorVoiceClipId | undefined;
   audioUrl?: string | undefined;
   playLabel?: string | undefined;
   replayLabel?: string | undefined;
@@ -33,6 +36,8 @@ export function AudioControlsBar({
   const [prefs, setPrefs] = useState(() => getAudioPreferences());
   const [playback, setPlayback] = useState(() => getPlaybackState());
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
+
+  const targetUrl = audioUrl ?? getNoorVoiceClip(clipId).url;
 
   useEffect(() => {
     setPrefs(getAudioPreferences());
@@ -46,14 +51,18 @@ export function AudioControlsBar({
   }, []);
 
   const volumePercent = Math.round(prefs.volume * 100);
-  const isPlayingThis = playback.playing && playback.audioUrl === audioUrl;
+  const isPlayingThis = playback.playing && playback.audioUrl === targetUrl;
 
   async function handlePlay() {
     if (prefs.muted) {
       updateAudioPreferences({ muted: false, volume: prefs.volume <= 0.01 ? 0.9 : prefs.volume });
     }
     setHasPlayedOnce(true);
-    await playAudioFile(audioUrl);
+    if (audioUrl) {
+      await playAudioFile(audioUrl);
+    } else {
+      await playNoorClip(clipId);
+    }
   }
 
   return (
@@ -61,12 +70,13 @@ export function AudioControlsBar({
       <div
         className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-secondary/45 px-3 py-2"
         role="group"
-        aria-label="التحكم بتسجيل صوت نور (MP3)"
+        aria-label="التحكم بصوت نور الرسمي (MP3)"
       >
         {showPlayButton && (
           <button
             type="button"
             onClick={() => void handlePlay()}
+            aria-pressed={isPlayingThis}
             className={buttonStyles({ variant: isPlayingThis ? "gold" : "primary", size: "sm" })}
           >
             {hasPlayedOnce || isPlayingThis ? (

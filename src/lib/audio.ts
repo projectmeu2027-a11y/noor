@@ -1,26 +1,31 @@
 /*
- * Audio engine for Noor (Unit 1 «أسرتي» — Final Academic Delivery).
+ * Centralized Official Noor Voice Engine.
  *
- * Uses real HTML5 <audio> playback for the approved MP3 file ONLY:
- * `/audio/noor-unit1-welcome.mp3`
- *
+ * All pages and components MUST play Noor's voice through this single module.
  * Strict guarantees:
+ * - Only approved official Noor MP3 clips registered in `noor-voice-registry.ts` are playable.
  * - Zero Web Speech API / window.speechSynthesis usage.
  * - Zero Gemini TTS or any external/paid TTS API calls.
  * - Zero synthetic or fallback voices when a clip is unavailable or fails.
- * - Single active <audio> instance to prevent overlapping playback.
- * - Never attributes unrecorded text to the Unit 1 welcome MP3.
+ * - Single active HTML5 <audio> instance to prevent overlapping playback.
+ * - Live playback state drives synchronized 2D <Mascot /> talking animation.
  */
 
 import type { NoorState } from "@/lib/noor-states";
+import {
+  findNoorVoiceClipByUrl,
+  getNoorVoiceClip,
+  isOfficialNoorAudioUrl,
+  NOOR_OFFICIAL_VOICE_PROFILE,
+  type NoorVoiceClipId,
+} from "@/lib/noor-voice-registry";
 
-export const NOOR_UNIT1_WELCOME_AUDIO_URL = "/audio/noor-unit1-welcome.mp3";
+export const NOOR_UNIT1_WELCOME_AUDIO_URL = NOOR_OFFICIAL_VOICE_PROFILE.masterUrl;
 
-export const NOOR_UNIT1_WELCOME_TEXT =
-  "مرحبًا يا أصدقائي، أنا نور، صديقتكم الصغيرة. اليوم سنتعلّم معًا عن أسرتنا الجميلة. هل أنتم مستعدون؟ هيا بنا!";
+export const NOOR_UNIT1_WELCOME_TEXT = getNoorVoiceClip("welcome_full").text;
 
 export const SPEECH_EVALUATION_NOTE =
-  "التسجيل الصوتي المعتمد حاليًا هو رسالة الترحيب بالوحدة الأولى «أسرتي» (MP3) فقط، ولا يُستخدم أي نطق آلي أو بديل للحروف والكلمات قبل إضافة تسجيلات MP3 مخصصة لها.";
+  "الهوية الصوتية الوحيدة لنور مأخوذة من ملف MP3 الرسمي المرفق فقط. العبارات غير المسجّلة بعد تظهر نصيًا بوضوح دون أي صوت بديل أو آلي.";
 
 export interface AudioPreferences {
   volume: number; // 0..1
@@ -30,12 +35,15 @@ export interface AudioPreferences {
 export interface PlaybackState {
   playing: boolean;
   audioUrl: string | null;
+  clipId: NoorVoiceClipId | null;
+  text: string | null;
   error: string | null;
 }
 
 export interface PlayAudioResult {
   played: boolean;
   used: "mp3" | "muted" | "unavailable" | "error";
+  clipId?: NoorVoiceClipId;
   error?: string;
 }
 
@@ -50,6 +58,8 @@ let cachedPrefs: AudioPreferences | null = null;
 let currentState: PlaybackState = {
   playing: false,
   audioUrl: null,
+  clipId: null,
+  text: null,
   error: null,
 };
 
@@ -141,13 +151,29 @@ export function stopAudio(): void {
     activeAudio.onerror = null;
     activeAudio = null;
   }
-  if (currentState.playing || currentState.audioUrl !== null || currentState.error !== null) {
-    emitState({ playing: false, audioUrl: null, error: null });
+  if (
+    currentState.playing ||
+    currentState.audioUrl !== null ||
+    currentState.clipId !== null ||
+    currentState.error !== null
+  ) {
+    emitState({ playing: false, audioUrl: null, clipId: null, text: null, error: null });
   }
 }
 
-/** Plays a real MP3 file via HTML5 Audio. Never overlaps and never uses TTS fallback. */
+/**
+ * Plays a registered official Noor MP3 clip by URL.
+ * Rejects any audio URL outside the official Noor voice registry.
+ * Stops any previously playing clip before starting to prevent overlap.
+ */
 export async function playAudioFile(url: string): Promise<PlayAudioResult> {
+  if (!isOfficialNoorAudioUrl(url)) {
+    return {
+      played: false,
+      used: "unavailable",
+      error: "تم رفض تشغيل ملف صوت غير مسجّل ضمن الهوية الصوتية الرسمية لنور.",
+    };
+  }
   if (typeof window === "undefined" || typeof Audio === "undefined") {
     return { played: false, used: "unavailable", error: "تشغيل الصوت غير مدعوم في هذه البيئة." };
   }
@@ -157,6 +183,7 @@ export async function playAudioFile(url: string): Promise<PlayAudioResult> {
     return { played: false, used: "muted" };
   }
 
+  const clip = findNoorVoiceClipByUrl(url);
   stopAudio();
 
   try {
@@ -164,12 +191,18 @@ export async function playAudioFile(url: string): Promise<PlayAudioResult> {
     audio.volume = prefs.volume;
     audio.muted = false;
     activeAudio = audio;
-    emitState({ playing: true, audioUrl: url, error: null });
+    emitState({
+      playing: true,
+      audioUrl: url,
+      clipId: clip?.id ?? null,
+      text: clip?.text ?? null,
+      error: null,
+    });
 
     audio.onended = () => {
       if (activeAudio === audio) {
         activeAudio = null;
-        emitState({ playing: false, audioUrl: null, error: null });
+        emitState({ playing: false, audioUrl: null, clipId: null, text: null, error: null });
       }
     };
     audio.onerror = () => {
@@ -178,28 +211,36 @@ export async function playAudioFile(url: string): Promise<PlayAudioResult> {
         emitState({
           playing: false,
           audioUrl: null,
-          error: "تعذّر تشغيل ملف الصوت MP3. تحقّق من توفر الملف وحاول مرة أخرى.",
+          clipId: null,
+          text: null,
+          error: "تعذّر تشغيل تسجيل صوت نور الرسمي (MP3). تحقّق من توفر الملف وحاول مرة أخرى.",
         });
       }
     };
 
     await audio.play();
-    return { played: true, used: "mp3" };
+    return clip ? { played: true, used: "mp3", clipId: clip.id } : { played: true, used: "mp3" };
   } catch {
     if (activeAudio) {
       activeAudio.onended = null;
       activeAudio.onerror = null;
       activeAudio = null;
     }
-    const message = "تعذّر بدء تشغيل الصوت تلقائيًا. اضغط زر إعادة الاستماع لتشغيل الملف.";
-    emitState({ playing: false, audioUrl: null, error: message });
+    const message = "تعذّر بدء تشغيل الصوت تلقائيًا. اضغط زر التشغيل للاستماع إلى نور.";
+    emitState({ playing: false, audioUrl: null, clipId: null, text: null, error: message });
     return { played: false, used: "error", error: message };
   }
 }
 
-/** Plays the approved Unit 1 («أسرتي») welcome recording ONLY. */
+/** Primary centralized API: plays a registered official Noor clip by ID. */
+export async function playNoorClip(clipId: NoorVoiceClipId): Promise<PlayAudioResult> {
+  const clip = getNoorVoiceClip(clipId);
+  return playAudioFile(clip.url);
+}
+
+/** Plays the complete approved Unit 1 («أسرتي») welcome recording. */
 export async function playNoorUnit1Welcome(): Promise<PlayAudioResult> {
-  return playAudioFile(NOOR_UNIT1_WELCOME_AUDIO_URL);
+  return playNoorClip("welcome_full");
 }
 
 /*
@@ -222,11 +263,14 @@ export function subscribeSpeechState(
 
 export async function speakArabic(
   _text: string,
-  options?: { audioUrl?: string | undefined },
+  options?: { audioUrl?: string | undefined; clipId?: NoorVoiceClipId | undefined },
 ): Promise<PlayAudioResult> {
   const prefs = getAudioPreferences();
   if (prefs.muted || prefs.volume <= 0.01) {
     return { played: false, used: "muted" };
+  }
+  if (options?.clipId) {
+    return playNoorClip(options.clipId);
   }
   if (options?.audioUrl) {
     return playAudioFile(options.audioUrl);
@@ -234,13 +278,13 @@ export async function speakArabic(
   return {
     played: false,
     used: "unavailable",
-    error: "لا يوجد تسجيل MP3 مخصص لهذا العنصر حاليًا.",
+    error: "لا يوجد تسجيل رسمي بصوت نور لهذه العبارة بعد.",
   };
 }
 
-/** Synthetic reaction sounds are intentionally disabled in MP3-only academic delivery. */
+/** Synthetic reaction sounds are disabled; only the official MP3 voice is allowed. */
 export function playNoorReactionSound(_state: NoorState): void {
-  // No-op: only the approved MP3 file is used for audio.
+  // No-op: only the approved official Noor MP3 voice is used.
 }
 
 export function playSuccessTone(): void {

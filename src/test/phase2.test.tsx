@@ -96,7 +96,7 @@ describe("MP3-only audio engine and 2D Noor states", () => {
   });
 
   it("defines approved Unit 1 welcome MP3 path and exact transcript", () => {
-    expect(NOOR_UNIT1_WELCOME_AUDIO_URL).toBe("/audio/noor-unit1-welcome.mp3");
+    expect(NOOR_UNIT1_WELCOME_AUDIO_URL).toBe("/audio/noor/welcome-full.mp3");
     expect(NOOR_UNIT1_WELCOME_TEXT).toContain("مرحبًا يا أصدقائي، أنا نور");
     expect(NOOR_UNIT1_WELCOME_TEXT).toContain("أسرتنا الجميلة");
   });

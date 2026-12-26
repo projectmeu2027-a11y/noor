@@ -7,10 +7,12 @@ import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LiveLearningCatalog } from "@/components/noor/LiveLearning";
 import { Mascot } from "@/components/noor/Mascot";
+import { NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { Card, NoticeBanner, PageHeader, Stars } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
-import { NOOR_UNIT1_WELCOME_AUDIO_URL, NOOR_UNIT1_WELCOME_TEXT, stopAudio } from "@/lib/audio";
+import { stopAudio } from "@/lib/audio";
 import { useAuth } from "@/lib/auth-context";
+import { getNoorVoiceClip } from "@/lib/noor-voice-registry";
 import { curriculumUnits } from "@/lib/curriculum";
 import { isLessonLocked } from "@/lib/lesson-access";
 import { lessons } from "@/lib/placeholder-data";
@@ -53,10 +55,13 @@ function JourneyPage() {
               رسالة الترحيب بالرحلة (MP3)
             </p>
             <p className="mt-2 text-base font-medium text-foreground">
-              «{NOOR_UNIT1_WELCOME_TEXT}»
+              «{getNoorVoiceClip("unit1_topic").text}»
             </p>
           </div>
-          <AudioControlsBar audioUrl={NOOR_UNIT1_WELCOME_AUDIO_URL} playLabel="استمع إلى نور" />
+          <div className="flex flex-wrap items-center gap-3">
+            <AudioControlsBar clipId="unit1_topic" playLabel="استمع إلى نور" />
+            <NoorVoiceButton clipId="lets_go" label="هيا بنا!" variant="gold" />
+          </div>
         </div>
       </Card>
 

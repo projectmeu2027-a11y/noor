@@ -6,10 +6,12 @@ import { AppShell } from "@/components/noor/AppShell";
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LiveLearningCatalog } from "@/components/noor/LiveLearning";
+import { NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { Card, NoticeBanner, PageHeader, ProgressBar, Stars } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
 import { findArabicLetter } from "@/lib/arabic-letters";
-import { NOOR_UNIT1_WELCOME_AUDIO_URL, NOOR_UNIT1_WELCOME_TEXT, stopAudio } from "@/lib/audio";
+import { stopAudio } from "@/lib/audio";
+import { getNoorVoiceClip } from "@/lib/noor-voice-registry";
 import { useAuth } from "@/lib/auth-context";
 import { curriculumUnits } from "@/lib/curriculum";
 import { isLessonLocked } from "@/lib/lesson-access";
@@ -55,12 +57,14 @@ function LessonsPage() {
               <Volume2 className="size-4" aria-hidden="true" />
               الترحيب الصوتي للوحدة الأولى (MP3)
             </p>
-            <p className="mt-2 text-lg font-medium text-foreground">«{NOOR_UNIT1_WELCOME_TEXT}»</p>
+            <p className="mt-2 text-lg font-medium text-foreground">
+              «{getNoorVoiceClip("unit1_topic").text}»
+            </p>
           </div>
-          <AudioControlsBar
-            audioUrl={NOOR_UNIT1_WELCOME_AUDIO_URL}
-            playLabel="استمع لمقدمة الوحدة"
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <AudioControlsBar clipId="unit1_topic" playLabel="استمع لمقدمة الوحدة" />
+            <NoorVoiceButton clipId="welcome_full" label="الترحيب الكامل" />
+          </div>
         </div>
       </Card>
 

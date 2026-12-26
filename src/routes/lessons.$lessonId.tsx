@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -13,7 +14,9 @@ import {
 import { AppShell } from "@/components/noor/AppShell";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
+import { MissingVoiceNotice, NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { Card, PageHeader, PlaceholderBadge, ProgressBar } from "@/components/noor/ui-bits";
+import { stopAudio } from "@/lib/audio";
 import { adjacentLessonIds, findLesson, isLessonLocked } from "@/lib/lesson-access";
 import { lessonSections, sampleChild } from "@/lib/placeholder-data";
 import { pageMeta } from "@/lib/seo";
@@ -28,9 +31,13 @@ export const Route = createFileRoute("/lessons/$lessonId")({
     return { lesson, ...adjacentLessonIds(params.lessonId) };
   },
   head: ({ loaderData }) => ({
-    meta: loaderData
-      && loaderData.lesson ? pageMeta(loaderData.lesson.title, `صفحة ${loaderData.lesson.title} في منصة نور (محتوى تجريبي).`)
-      : [...pageMeta("الدرس", "صفحة درس في منصة نور."), { name: "robots", content: "noindex" }],
+    meta:
+      loaderData && loaderData.lesson
+        ? pageMeta(
+            loaderData.lesson.title,
+            `صفحة ${loaderData.lesson.title} في منصة نور (محتوى تجريبي).`,
+          )
+        : [...pageMeta("الدرس", "صفحة درس في منصة نور."), { name: "robots", content: "noindex" }],
   }),
   component: LessonDetails,
   notFoundComponent: LessonNotFound,
@@ -97,14 +104,28 @@ function LessonDetails() {
   const { user } = useAuth();
   const { lessonId } = Route.useParams();
 
-  if (user) return <AppShell><LiveLearningLesson key={`${user.id}:${lessonId}`} userId={user.id} slug={lessonId} /></AppShell>;
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, []);
+
+  if (user)
+    return (
+      <AppShell>
+        <LiveLearningLesson key={`${user.id}:${lessonId}`} userId={user.id} slug={lessonId} />
+      </AppShell>
+    );
   if (!lesson) return <LessonNotFound />;
 
   if (isLessonLocked(lesson)) return <LockedLesson lessonId={lesson.id} />;
 
   return (
     <AppShell>
-      <Link to="/lessons" className="mb-4 inline-flex items-center gap-2 font-bold text-primary hover:underline">
+      <Link
+        to="/lessons"
+        className="mb-4 inline-flex items-center gap-2 font-bold text-primary hover:underline"
+      >
         <ArrowRight className="size-5" aria-hidden="true" />
         كل الدروس
       </Link>
@@ -114,8 +135,12 @@ function LessonDetails() {
         aside={<Mascot priority className="w-24 sm:w-32" />}
       />
 
-      <Card className="mb-6">
+      <Card className="mb-6 space-y-4">
         <ProgressBar value={lesson.progress} label="تقدّمي في هذا الدرس" />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <MissingVoiceNotice label="تسجيل نص الدرس بصوت نور الرسمي قيد الإضافة" />
+          <NoorVoiceButton clipId="lets_go" label="هيا بنا!" variant="gold" />
+        </div>
       </Card>
 
       <div className="grid gap-5 md:grid-cols-3">

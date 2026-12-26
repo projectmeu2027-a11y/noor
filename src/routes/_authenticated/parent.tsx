@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -8,9 +8,16 @@ import { AppShell } from "@/components/noor/AppShell";
 import { AccessDenied } from "@/components/noor/AccessDenied";
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
+import { NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { Card, NoticeBanner, PageHeader, ProgressBar, StatCard } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
+import { stopAudio } from "@/lib/audio";
 import { parentDashboardQueryOptions } from "@/lib/dashboard-queries";
+import {
+  NOOR_MISSING_VOICE_SCRIPTS,
+  NOOR_OFFICIAL_VOICE_PROFILE,
+  NOOR_VOICE_CLIP_LIST,
+} from "@/lib/noor-voice-registry";
 import { createChildAccount, resetChildPassword, type ParentChildView } from "@/lib/noor.functions";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -79,6 +86,12 @@ function ParentDashboard() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, []);
 
   if (data.status === "forbidden")
     return (
@@ -383,23 +396,72 @@ function ParentDashboard() {
         </>
       )}
 
-      <Card className="mt-8">
-        <h2 className="flex items-center gap-2 text-2xl font-extrabold text-foreground">
-          <Volume2 className="size-6 text-primary" aria-hidden="true" />
-          إعدادات الصوت والخصوصية
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          تُحفظ تفضيلات الصوت محليًا على هذا الجهاز دون إرسال أي بيانات إلى خوادم خارجية.
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-          <AudioControlsBar playLabel="تشغيل رسالة الترحيب (MP3)" />
-          <p className="text-xs font-medium text-muted-foreground">
-            تُحفظ إعدادات الصوت وكتمه محليًا على هذا الجهاز.
+      <Card className="mt-8 space-y-5">
+        <div>
+          <h2 className="flex items-center gap-2 text-2xl font-extrabold text-foreground">
+            <Volume2 className="size-6 text-primary" aria-hidden="true" />
+            {NOOR_OFFICIAL_VOICE_PROFILE.label}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            جميع المقاطع الصوتية في المنصة مستخرجة حرفيًا من التسجيل الرسمي الوحيد لنور (
+            {NOOR_OFFICIAL_VOICE_PROFILE.format} ·{" "}
+            {toArabicDigits(NOOR_OFFICIAL_VOICE_PROFILE.durationSec)} ث) دون أي صوت متصفح أو ذكاء
+            اصطناعي بديل.
           </p>
         </div>
 
-        <div className="mt-4 flex items-start gap-3 rounded-2xl bg-muted p-4 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <AudioControlsBar clipId="welcome_full" playLabel="تشغيل رسالة الترحيب الكاملة (MP3)" />
+          <p className="text-xs font-medium text-muted-foreground">
+            تُحفظ إعدادات مستوى الصوت وكتمه محليًا على هذا الجهاز.
+          </p>
+        </div>
+
+        <div className="space-y-3 rounded-2xl border border-border bg-secondary/35 p-4">
+          <h3 className="font-display text-base font-extrabold text-foreground">
+            المقاطع الرسمية المعتمدة المتوفرة ({toArabicDigits(NOOR_VOICE_CLIP_LIST.length)} مقاطع)
+          </h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            {NOOR_VOICE_CLIP_LIST.map((clip) => (
+              <div
+                key={clip.id}
+                className="flex flex-col justify-between gap-2 rounded-2xl bg-card p-3 shadow-soft"
+              >
+                <div>
+                  <p className="font-display text-sm font-bold text-foreground">«{clip.text}»</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {clip.intendedUse} · {toArabicDigits(clip.durationSec)} ث
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <NoorVoiceButton clipId={clip.id} label="استماع" size="sm" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <details className="rounded-2xl border border-border bg-accent/50 p-4">
+          <summary className="cursor-pointer font-display text-sm font-extrabold text-accent-foreground">
+            العبارات المتبقية التي تحتاج تسجيلًا مستقبليًا بنفس صوت نور الرسمي (
+            {toArabicDigits(NOOR_MISSING_VOICE_SCRIPTS.length)} بنود)
+          </summary>
+          <ul className="mt-3 space-y-2 text-xs text-foreground">
+            {NOOR_MISSING_VOICE_SCRIPTS.map((item) => (
+              <li key={item.id} className="rounded-xl bg-card p-3">
+                <p className="font-display font-bold text-primary">
+                  {item.category} — {item.whereUsed}
+                </p>
+                <p className="mt-1">{item.text}</p>
+                <p className="mt-1 text-muted-foreground" dir="ltr">
+                  public/audio/noor/{item.suggestedFilename}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
+
+        <div className="flex items-start gap-3 rounded-2xl bg-muted p-4 text-sm text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
           <p>
             حماية الخصوصية: تسجيلات صوت الطفل داخل التدريب تبقى في ذاكرة المتصفح المؤقتة فقط ولا

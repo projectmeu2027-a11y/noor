@@ -23,6 +23,7 @@ import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LetterIllustration } from "@/components/noor/LetterIllustration";
 import { Mascot } from "@/components/noor/Mascot";
+import { MissingVoiceNotice, NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { Card, NoticeBanner, ProgressBar } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
 import { getNoorStateSpec, type NoorState } from "@/lib/noor-states";
@@ -508,6 +509,10 @@ export function GamesArena({
                     ))}
                   </select>
                 </div>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <NoorVoiceButton clipId="are_you_ready" label="هل أنتم مستعدون؟" />
+                  <NoorVoiceButton clipId="lets_go" label="هيا بنا!" variant="gold" />
+                </div>
               </div>
               <div className="h-56 w-full md:h-72">
                 <img
@@ -632,8 +637,11 @@ export function GamesArena({
         </>
       ) : roundFinished ? (
         <Card className="mx-auto max-w-2xl text-center">
-          <div className="mx-auto flex size-20 items-center justify-center rounded-full bg-gradient-gold text-gold-foreground shadow-pop-gold">
-            <Trophy className="size-10" aria-hidden="true" />
+          <div className="mx-auto flex items-center justify-center gap-4">
+            <Mascot state="celebrate" className="w-24 rounded-3xl border-4 border-card sm:w-28" />
+            <div className="flex size-16 items-center justify-center rounded-full bg-gradient-gold text-gold-foreground shadow-pop-gold">
+              <Trophy className="size-8" aria-hidden="true" />
+            </div>
           </div>
           <h2 className="mt-5 text-3xl font-black text-foreground">
             أحسنت يا بطل! أنهيت {activeDefinition?.title}
@@ -641,6 +649,9 @@ export function GamesArena({
           <p className="mt-3 text-2xl font-extrabold text-primary">
             نتيجتك: {toArabicDigits(score)} من {toArabicDigits(questions.length)}
           </p>
+          <div className="mt-3 flex justify-center">
+            <MissingVoiceNotice label="تسجيل تهنئة الإنجاز بصوت نور قيد الإضافة" />
+          </div>
           <p className="mx-auto mt-3 max-w-lg rounded-2xl bg-accent px-4 py-3 text-sm font-bold text-accent-foreground">
             تم تسجيل النتيجة في السجل المحلي المؤقت فقط (لا تُمنح نجوم رسمية في هذا الطور).
           </p>
@@ -683,9 +694,7 @@ export function GamesArena({
                 النقاط: {toArabicDigits(score)}
               </p>
             </div>
-            <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
-              التسجيل الصوتي للأسئلة قيد الإضافة
-            </span>
+            <MissingVoiceNotice label="تسجيل السؤال والتغذية الراجعة بصوت نور قيد الإضافة" />
           </div>
 
           <div className="mt-4">
@@ -930,13 +939,16 @@ export function GamesArena({
                   )}
                   <p className="font-display text-lg font-bold">{feedback.message}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleNextQuestion}
-                  className={cn(buttonStyles({ variant: "gold", size: "md" }), "shrink-0")}
-                >
-                  {currentIndex + 1 >= questions.length ? "عرض النتيجة" : "السؤال التالي"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <NoorVoiceButton clipId="lets_go" label="هيا بنا!" />
+                  <button
+                    type="button"
+                    onClick={handleNextQuestion}
+                    className={cn(buttonStyles({ variant: "gold", size: "md" }), "shrink-0")}
+                  >
+                    {currentIndex + 1 >= questions.length ? "عرض النتيجة" : "السؤال التالي"}
+                  </button>
+                </div>
               </div>
             )}
           </div>

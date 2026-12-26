@@ -9,13 +9,13 @@ import {
   Layers,
   PenLine,
   Sparkles,
-  Volume2,
   XCircle,
 } from "lucide-react";
 
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LetterIllustration } from "@/components/noor/LetterIllustration";
 import { LetterWritingCanvas } from "@/components/noor/LetterWritingCanvas";
+import { MissingVoiceNotice, NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { VoiceRecorderPanel } from "@/components/noor/VoiceRecorderPanel";
 import { Card, NoticeBanner } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
@@ -193,10 +193,8 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 <PenLine aria-hidden="true" />
                 تدرّب على الكتابة
               </button>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-2 text-xs font-bold text-muted-foreground shadow-soft">
-                <Volume2 className="size-4 text-primary" aria-hidden="true" />
-                تسجيل MP3 لهذا الحرف قيد الإضافة
-              </span>
+              <NoorVoiceButton clipId="are_you_ready" label="هل أنتم مستعدون؟" />
+              <MissingVoiceNotice label="تسجيل نطق هذا الحرف بصوت نور قيد الإضافة" />
             </div>
           </div>
 
@@ -481,9 +479,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-2xl font-extrabold text-foreground">قراءة الجملة وفهم المقروء</h3>
-              <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
-                تسجيل MP3 للجملة قيد الإضافة
-              </span>
+              <MissingVoiceNotice label="تسجيل هذه الجملة بصوت نور قيد الإضافة" />
             </div>
 
             <div className="mt-5 rounded-3xl bg-secondary/55 p-6 text-center">

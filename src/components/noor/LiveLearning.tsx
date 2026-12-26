@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BookOpen, Gamepad2, ListChecks, Volume2 } from "lucide-react";
+import { BookOpen, Gamepad2, ListChecks } from "lucide-react";
 
 import { getLearningCatalog, getLearningLesson } from "@/lib/learning.functions";
+import { MissingVoiceNotice, NoorVoiceButton } from "./NoorVoiceButton";
 import { Card, ProgressBar, Stars } from "./ui-bits";
 import { VoiceRecorderPanel } from "./VoiceRecorderPanel";
 import { buttonStyles } from "./button-styles";
@@ -37,7 +38,10 @@ export function LiveLearningCatalog({ userId }: { userId: string }) {
     <>
       {visibleUnits.map((unit) => (
         <section key={unit.id} className="mt-8" aria-label={unit.title}>
-          <h2 className="mb-4 text-2xl font-bold text-foreground">{unit.title}</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold text-foreground">{unit.title}</h2>
+            <NoorVoiceButton clipId="unit1_topic" label="مقدمة أسرتي" />
+          </div>
           <ProgressBar
             label="تقدم الوحدة"
             value={Math.round(
@@ -115,10 +119,10 @@ export function LiveLearningLesson({ userId, slug }: { userId: string; slug: str
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-bold text-primary">{query.data.lesson.summary}</p>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
-            <Volume2 className="size-4" aria-hidden="true" />
-            تسجيل MP3 لهذا الدرس قيد الإضافة
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <MissingVoiceNotice label="تسجيل نص الدرس بصوت نور الرسمي قيد الإضافة" />
+            <NoorVoiceButton clipId="lets_go" label="هيا بنا!" variant="gold" />
+          </div>
         </div>
         <p className="mt-4 whitespace-pre-wrap text-xl leading-loose text-foreground">
           {query.data.lesson.content || "المحتوى التعليمي لهذا الدرس لم يُضف بعد."}

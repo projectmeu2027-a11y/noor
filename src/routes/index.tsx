@@ -18,7 +18,7 @@ import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
 import { Card } from "@/components/noor/ui-bits";
-import { NOOR_UNIT1_WELCOME_AUDIO_URL, NOOR_UNIT1_WELCOME_TEXT, stopAudio } from "@/lib/audio";
+import { NOOR_UNIT1_WELCOME_TEXT, stopAudio } from "@/lib/audio";
 import { pageMeta } from "@/lib/seo";
 
 export const Route = createFileRoute("/")({
@@ -192,10 +192,7 @@ function Index() {
                 «{NOOR_UNIT1_WELCOME_TEXT}»
               </p>
             </div>
-            <AudioControlsBar
-              audioUrl={NOOR_UNIT1_WELCOME_AUDIO_URL}
-              playLabel="استمع لرسالة الترحيب"
-            />
+            <AudioControlsBar clipId="welcome_full" playLabel="استمع لرسالة الترحيب" />
           </Card>
         </div>
       </section>

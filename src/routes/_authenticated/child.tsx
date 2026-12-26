@@ -8,6 +8,7 @@ import { AccessDenied } from "@/components/noor/AccessDenied";
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
+import { NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import {
   Card,
   NoticeBanner,
@@ -16,7 +17,7 @@ import {
   StatCard,
 } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
-import { NOOR_UNIT1_WELCOME_AUDIO_URL, stopAudio } from "@/lib/audio";
+import { stopAudio } from "@/lib/audio";
 import { childDashboardQueryOptions } from "@/lib/dashboard-queries";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -70,11 +71,9 @@ function ChildDashboard() {
           <p className="mt-2 text-xl text-muted-foreground">
             نور سعيدة برؤيتك. هل نكمل تعلّم «أسرتي»؟
           </p>
-          <div className="mt-4 max-w-lg">
-            <AudioControlsBar
-              audioUrl={NOOR_UNIT1_WELCOME_AUDIO_URL}
-              playLabel="استمع لرسالة نور"
-            />
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <AudioControlsBar clipId="welcome_full" playLabel="استمع لرسالة نور" />
+            <NoorVoiceButton clipId="lets_go" label="هيا بنا!" variant="gold" />
           </div>
           <div className="mt-6 max-w-md">
             <ProgressBar value={data.overallProgress} label="تقدّمي في التعلّم" />

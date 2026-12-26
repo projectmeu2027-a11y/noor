@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Send, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/noor/AppShell";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { Mascot } from "@/components/noor/Mascot";
+import { MissingVoiceNotice, NoorVoiceButton } from "@/components/noor/NoorVoiceButton";
 import { Card, NoticeBanner, PageHeader } from "@/components/noor/ui-bits";
+import { stopAudio } from "@/lib/audio";
 import { generateNoorReply, type AssistantActionLink } from "@/lib/noor-assistant-engine";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -43,6 +45,12 @@ function AssistantPage() {
     },
   ]);
   const [input, setInput] = useState("");
+
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, []);
 
   function submitQuery(rawQuery: string) {
     const trimmed = rawQuery.trim();
@@ -144,16 +152,23 @@ function AssistantPage() {
                 )}
               >
                 <p>{message.text}</p>
-                {message.from === "noor" && message.action && (
+                {message.from === "noor" && (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Link
-                      to={message.action.to}
-                      {...(message.action.search ? { search: message.action.search } : {})}
-                      className={buttonStyles({ variant: "gold", size: "sm" })}
-                    >
-                      {message.action.label}
-                      <ArrowLeft aria-hidden="true" />
-                    </Link>
+                    {message.id === "welcome" ? (
+                      <NoorVoiceButton clipId="intro_noor" label="استمع لتعريف نور" />
+                    ) : (
+                      <MissingVoiceNotice label="تسجيل الردود الديناميكية بصوت نور قيد الإضافة" />
+                    )}
+                    {message.action && (
+                      <Link
+                        to={message.action.to}
+                        {...(message.action.search ? { search: message.action.search } : {})}
+                        className={buttonStyles({ variant: "gold", size: "sm" })}
+                      >
+                        {message.action.label}
+                        <ArrowLeft aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
                 )}
               </div>
