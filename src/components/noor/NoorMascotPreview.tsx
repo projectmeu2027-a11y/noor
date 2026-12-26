@@ -8,7 +8,6 @@ import {
   ChevronUp,
   Image as ImageIcon,
   MessageSquare,
-  Music,
   RotateCcw,
   Sparkles,
   Timer,
@@ -23,15 +22,10 @@ import { Card, NoticeBanner } from "@/components/noor/ui-bits";
 import { VoiceLabCard } from "@/components/noor/VoiceLabCard";
 import { toArabicDigits } from "@/lib/arabic";
 import {
-  getAudioPreferences,
   getSpeechState,
-  NOOR_REACTION_LABELS,
-  playNoorReactionSound,
-  speakArabic,
+  playNoorUnit1Welcome,
   stopSpeaking,
-  subscribeAudioPreferences,
   subscribeSpeechState,
-  updateAudioPreferences,
 } from "@/lib/audio";
 import { getNoorStateSpec, NOOR_STATES, type NoorState } from "@/lib/noor-states";
 
@@ -48,20 +42,14 @@ export function NoorMascotPreview() {
   const [autoReturnToIdle, setAutoReturnToIdle] = useState(true);
   const [manualSpeaking, setManualSpeaking] = useState(false);
   const [audioSpeaking, setAudioSpeaking] = useState(false);
-  const [reactionsEnabled, setReactionsEnabled] = useState(
-    () => getAudioPreferences().reactionsEnabled,
-  );
 
   const isTalking = manualSpeaking || audioSpeaking;
 
   useEffect(() => {
     setAudioSpeaking(getSpeechState().speaking);
-    setReactionsEnabled(getAudioPreferences().reactionsEnabled);
     const unsubSpeech = subscribeSpeechState((s) => setAudioSpeaking(s.speaking));
-    const unsubPrefs = subscribeAudioPreferences((p) => setReactionsEnabled(p.reactionsEnabled));
     return () => {
       unsubSpeech();
-      unsubPrefs();
       stopSpeaking();
     };
   }, []);
@@ -72,12 +60,10 @@ export function NoorMascotPreview() {
   }, [manualSpeaking, audioSpeaking, showProcedural3D]);
 
   const spec = getNoorStateSpec(activeState);
-  const reactionLabel = NOOR_REACTION_LABELS[activeState];
 
   function selectState(next: NoorState) {
     setActiveState(next);
     noor3dRef.current?.setNoorState(next);
-    playNoorReactionSound(next);
   }
 
   function handleToggleManualSpeaking() {
@@ -91,14 +77,9 @@ export function NoorMascotPreview() {
   }
 
   function speakCurrentState() {
-    void speakArabic(spec.sampleSpeech, { force: true });
+    void playNoorUnit1Welcome();
   }
 
-  function toggleReactions() {
-    const next = !reactionsEnabled;
-    setReactionsEnabled(next);
-    updateAudioPreferences({ reactionsEnabled: next });
-  }
 
   return (
     <div className="space-y-8">
@@ -124,26 +105,18 @@ export function NoorMascotPreview() {
               نور الرسمية: {spec.label} ({spec.english})
             </h2>
             <p className="mt-0.5 text-xs font-bold text-muted-foreground">
-              صوت الرياكشن: {reactionLabel}
+              الصوت المتاح: تسجيل ترحيب الوحدة الأولى فقط
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => playNoorReactionSound(activeState, true)}
-              className={buttonStyles({ variant: "gold", size: "sm" })}
-            >
-              <Music aria-hidden="true" />
-              اسمع صوت الرياكشن
-            </button>
-            <button
-              type="button"
               onClick={speakCurrentState}
               className={buttonStyles({ variant: "primary", size: "sm" })}
             >
               <Volume2 aria-hidden="true" />
-              {audioSpeaking ? "نور تتحدث الآن…" : "استمع لهذه الحالة"}
+              {audioSpeaking ? "نور تتحدث الآن…" : "استمع إلى ترحيب الوحدة الأولى"}
             </button>
             <button
               type="button"
@@ -267,20 +240,9 @@ export function NoorMascotPreview() {
                     إعادة ضبط الكاميرا
                   </button>
                 )}
-                <button
-                  type="button"
-                  aria-pressed={reactionsEnabled}
-                  onClick={toggleReactions}
-                  className={buttonStyles({
-                    variant: reactionsEnabled ? "soft" : "outline",
-                    size: "sm",
-                  })}
-                >
-                  <Music className="size-4" aria-hidden="true" />
-                  {reactionsEnabled ? "أصوات الرياكشن: مفعّلة" : "أصوات الرياكشن: متوقفة"}
-                </button>
+
               </div>
-              <AudioControlsBar replayText={spec.sampleSpeech} compact />
+              <AudioControlsBar showPlayButton={false} compact />
             </div>
 
             <div className="space-y-2">
