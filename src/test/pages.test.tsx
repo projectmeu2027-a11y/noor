@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { nextAdminSection } from "@/lib/admin-tabs";
 import { renderAt } from "./render-at";
 
-describe("locked lessons", () => {
-  it("does not open a locked lesson from its direct address", async () => {
+describe("Unit 1 preview lessons", () => {
+  it("does not expose removed Unit 2 lessons from their direct address", async () => {
     renderAt("/lessons/4");
 
-    expect(await screen.findByText("هذا الدرس مقفل")).toBeInTheDocument();
+    expect(await screen.findByText("لم نجد هذا الدرس")).toBeInTheDocument();
     expect(screen.queryByText("الدرس التجريبي ٤")).not.toBeInTheDocument();
   });
 

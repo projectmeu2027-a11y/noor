@@ -4,7 +4,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { BookOpen, Gamepad2, ListChecks, Volume2 } from "lucide-react";
 
 import { getLearningCatalog, getLearningLesson } from "@/lib/learning.functions";
-import { speakArabic } from "@/lib/audio";
 import { Card, ProgressBar, Stars } from "./ui-bits";
 import { VoiceRecorderPanel } from "./VoiceRecorderPanel";
 import { buttonStyles } from "./button-styles";
@@ -30,42 +29,43 @@ export function LiveLearningCatalog({ userId }: { userId: string }) {
         </button>
       </Card>
     );
+  const nonEmptyUnits = query.data.filter((unit) => unit.lessons.length);
+  const unit1Matches = nonEmptyUnits.filter((unit) => unit.title.includes("أسرتي"));
+  const visibleUnits = unit1Matches.length > 0 ? unit1Matches : nonEmptyUnits.slice(0, 1);
+
   return (
     <>
-      {query.data
-        .filter((unit) => unit.lessons.length)
-        .map((unit) => (
-          <section key={unit.id} className="mt-8" aria-label={unit.title}>
-            <h2 className="mb-4 text-2xl font-bold text-foreground">{unit.title}</h2>
-            <ProgressBar
-              label="تقدم الوحدة"
-              value={Math.round(
-                unit.lessons.reduce((sum, lesson) => sum + lesson.progress, 0) /
-                  unit.lessons.length,
-              )}
-            />
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {unit.lessons.map((lesson) => (
-                <Card key={lesson.id} className="flex flex-col gap-4">
-                  <h3 className="text-xl font-bold text-foreground">{lesson.title}</h3>
-                  <Stars count={lesson.stars} />
-                  <ProgressBar label="التقدّم" value={lesson.progress} />
-                  {lesson.available ? (
-                    <Link
-                      to="/lessons/$lessonId"
-                      params={{ lessonId: lesson.slug }}
-                      className={buttonStyles()}
-                    >
-                      {lesson.completed ? "راجع الدرس" : "أكمل الدرس"}
-                    </Link>
-                  ) : (
-                    <p className="text-muted-foreground">مقفل — أكمل الدرس السابق</p>
-                  )}
-                </Card>
-              ))}
-            </div>
-          </section>
-        ))}
+      {visibleUnits.map((unit) => (
+        <section key={unit.id} className="mt-8" aria-label={unit.title}>
+          <h2 className="mb-4 text-2xl font-bold text-foreground">{unit.title}</h2>
+          <ProgressBar
+            label="تقدم الوحدة"
+            value={Math.round(
+              unit.lessons.reduce((sum, lesson) => sum + lesson.progress, 0) / unit.lessons.length,
+            )}
+          />
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {unit.lessons.map((lesson) => (
+              <Card key={lesson.id} className="flex flex-col gap-4">
+                <h3 className="text-xl font-bold text-foreground">{lesson.title}</h3>
+                <Stars count={lesson.stars} />
+                <ProgressBar label="التقدّم" value={lesson.progress} />
+                {lesson.available ? (
+                  <Link
+                    to="/lessons/$lessonId"
+                    params={{ lessonId: lesson.slug }}
+                    className={buttonStyles()}
+                  >
+                    {lesson.completed ? "راجع الدرس" : "أكمل الدرس"}
+                  </Link>
+                ) : (
+                  <p className="text-muted-foreground">مقفل — أكمل الدرس السابق</p>
+                )}
+              </Card>
+            ))}
+          </div>
+        </section>
+      ))}
     </>
   );
 }
@@ -115,14 +115,10 @@ export function LiveLearningLesson({ userId, slug }: { userId: string; slug: str
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-bold text-primary">{query.data.lesson.summary}</p>
-          <button
-            type="button"
-            onClick={() => void speakArabic(spokenText, { rate: 0.85 })}
-            className={buttonStyles({ variant: "gold", size: "sm" })}
-          >
-            <Volume2 aria-hidden="true" />
-            استمع للدرس
-          </button>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
+            <Volume2 className="size-4" aria-hidden="true" />
+            تسجيل MP3 لهذا الدرس قيد الإضافة
+          </span>
         </div>
         <p className="mt-4 whitespace-pre-wrap text-xl leading-loose text-foreground">
           {query.data.lesson.content || "المحتوى التعليمي لهذا الدرس لم يُضف بعد."}

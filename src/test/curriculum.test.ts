@@ -7,33 +7,27 @@ import {
   findCurriculumUnit,
   itemsAwaitingSource,
   letterItems,
+  UNIT_1_LETTER_IDS,
 } from "@/lib/curriculum";
 
-describe("textbook structure", () => {
-  it("has the five units in the book's order", () => {
-    expect(curriculumUnits.map((unit) => unit.title)).toEqual([
-      "أسرتي",
-      "أنا أحب وطني",
-      "أحب النظافة",
-      "رسومي المتحركة",
-      "لعبتي المفضلة",
-    ]);
+describe("Unit 1 textbook structure («أسرتي»)", () => {
+  it("contains only Unit 1 («أسرتي») in the final delivery scope", () => {
+    expect(curriculumUnits).toHaveLength(1);
+    expect(curriculumUnits[0]?.title).toBe("أسرتي");
+    expect(UNIT_1_LETTER_IDS).toEqual(["alef", "waw", "ya", "ba", "mim"]);
   });
 
-  it("lists every item of the table of contents", () => {
-    expect(curriculumUnits.map((unit) => unit.items.length)).toEqual([9, 9, 9, 9, 8]);
-    expect(allCurriculumItems()).toHaveLength(44);
+  it("lists all 9 items of Unit 1 table of contents", () => {
+    expect(allCurriculumItems()).toHaveLength(9);
   });
 
-  it("keeps printed page numbers strictly increasing through the whole book", () => {
+  it("keeps printed page numbers strictly increasing inside Unit 1", () => {
     const pages = allCurriculumItems().map((item) => item.page);
-    pages.forEach((page, index) => {
-      if (index > 0) expect(page).toBeGreaterThan(pages[index - 1] ?? 0);
-    });
-    expect(curriculumUnits.map((unit) => unit.firstPage)).toEqual([8, 32, 66, 100, 134]);
+    expect(pages).toEqual([8, 10, 12, 14, 16, 18, 19, 20, 24]);
+    expect(curriculumUnits[0]?.firstPage).toBe(8);
   });
 
-  it("gives every item a unique id and a position that matches its unit", () => {
+  it("gives every item a unique id and a position that matches Unit 1", () => {
     const ids = allCurriculumItems().map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const unit of curriculumUnits) {
@@ -44,45 +38,23 @@ describe("textbook structure", () => {
     }
   });
 
-  it("names the letter on every letter and madd item and on nothing else", () => {
+  it("names the letters on letter and madd items in Unit 1 only", () => {
     for (const item of allCurriculumItems()) {
       const teachesLetters = item.kind === "letter" || item.kind === "madd";
       expect(item.letters.length > 0).toBe(teachesLetters);
     }
-    expect(letterItems().map((item) => item.letters[0])).toEqual([
-      "ب",
-      "م",
-      "ل",
-      "د",
-      "ن",
-      "ر",
-      "س",
-      "ف",
-      "ص",
-      "ق",
-      "ح",
-      "ز",
-      "ت",
-      "ة",
-      "ش",
-      "ط",
-      "ج",
-      "ض",
-      "ع",
-      "ك",
-      "و",
-      "ي",
-    ]);
+    expect(letterItems().map((item) => item.letters[0])).toEqual(["ب", "م"]);
   });
 
-  it("does not claim any official content has been entered yet", () => {
-    expect(itemsAwaitingSource()).toHaveLength(allCurriculumItems().length);
+  it("does not claim any official textbook passages have been entered yet", () => {
+    expect(itemsAwaitingSource()).toHaveLength(9);
   });
 
-  it("finds units and items by id and nothing for unknown ids", () => {
-    expect(findCurriculumUnit("u4")?.title).toBe("رسومي المتحركة");
+  it("finds Unit 1 items by id and nothing for removed units", () => {
+    expect(findCurriculumUnit("u1")?.title).toBe("أسرتي");
     expect(findCurriculumItem("u1-i8")?.letters).toEqual(["ب"]);
-    expect(findCurriculumUnit("u9")).toBeUndefined();
+    expect(findCurriculumItem("u1-i9")?.letters).toEqual(["م"]);
+    expect(findCurriculumUnit("u2")).toBeUndefined();
     expect(findCurriculumItem("u9-i1")).toBeUndefined();
   });
 });

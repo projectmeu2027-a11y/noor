@@ -1,26 +1,45 @@
-# noor
+# نور — القراءة العربية الذكية (النسخة النهائية للتسليم الأكاديمي)
 
-Implement exactly the screenshot and nothing else
+منصة تعليمية تفاعلية لدعم تعلّم القراءة العربية لطلبة **الصف الأول الأساسي في الأردن**، مخصّصة في هذه النسخة النهائية لـ:
 
-This project was built with [Lovable](https://lovable.dev).
+- **شخصية نور ثنائية الأبعاد (2D) فقط** عبر مكوّن `<Mascot />` والصور المعتمدة في `public/assets/noor-official/`.
+- **الصوت المعتمد: ملف MP3 واحد فقط** (`public/audio/noor-unit1-welcome.mp3`) دون استخدام Web Speech API أو Gemini TTS أو أي صوت اصطناعي بديل.
+- **المحتوى التعليمي: الوحدة الأولى «أسرتي» فقط** (٩ عناصر من فهرس كتاب «العربية لغتي – الصف الأول – الفصل الأول»، ص ٨–٢٤، وحروفها: ا/ى، و، ي، ب، م).
 
-**Live app**: https://screenshot-to-scene-8868.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/c6dd2e24-5fa1-435e-85a3-916515177654).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## التشغيل المحلي
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+يعمل خادم التطوير على المنفذ `3000`.
+
+## البناء والاختبار
+
+```sh
+npx tsc --noEmit
+npm run test
+npm run build
+```
+
+## الملف الصوتي المعتمد (MP3)
+
+- **المسار:** `/audio/noor-unit1-welcome.mp3` (`public/audio/noor-unit1-welcome.mp3` — 179,941 بايت، MP3 128 kbps).
+- **النص المنطوق داخل التسجيل:**
+  > «مرحبًا يا أصدقائي، أنا نور، صديقتكم الصغيرة. اليوم سنتعلّم معًا عن أسرتنا الجميلة. هل أنتم مستعدون؟ هيا بنا!»
+- **أماكن الاستخدام:** بطاقة الترحيب في الصفحة الرئيسية (`/`)، صفحة الدروس (`/lessons`)، رحلة التعلّم (`/journey`)، ولوحة الطفل (`/child`)، مع أزرار تشغيل/إعادة استماع وإيقاف وكتم الصوت وشريط مستوى الصوت.
+
+## التوثيق والتقرير النهائي
+
+راجع التقرير الشامل للتسليم الأكاديمي في:
+
+- [`docs/NOOR_FINAL_REPORT.md`](docs/NOOR_FINAL_REPORT.md)
+- [`docs/NOOR_DB_SECURITY_AND_MIGRATION_PROPOSAL.md`](docs/NOOR_DB_SECURITY_AND_MIGRATION_PROPOSAL.md)
+- [`docs/NOOR_USER_AND_TECH_GUIDE.md`](docs/NOOR_USER_AND_TECH_GUIDE.md)
+
+## ملاحظات مهمة
+
+- النصوص الرسمية لصفحات الوحدة الأولى «أسرتي» لم تُدرج بعد بانتظار رفع صفحات PDF الأصلية من الكتاب المدرسي ومراجعتها.
+- تسجيلات MP3 المنفصلة للحروف والكلمات والجمل والأسئلة غير مضافة بعد وموضّحة بوضوح في الواجهة.
+- قاعدة البيانات والمصادقة (Supabase / Lovable Cloud) ومخطط الجداول لم تُعدّل في هذه المرحلة.

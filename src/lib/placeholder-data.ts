@@ -15,12 +15,30 @@ export interface PlaceholderLesson {
 }
 
 export const lessons: PlaceholderLesson[] = [
-  { id: "1", title: "الدرس التجريبي ١", unit: "الوحدة التجريبية ١", status: "completed", progress: 100, stars: 3 },
-  { id: "2", title: "الدرس التجريبي ٢", unit: "الوحدة التجريبية ١", status: "completed", progress: 100, stars: 2 },
-  { id: "3", title: "الدرس التجريبي ٣", unit: "الوحدة التجريبية ١", status: "current", progress: 40, stars: 0 },
-  { id: "4", title: "الدرس التجريبي ٤", unit: "الوحدة التجريبية ٢", status: "locked", progress: 0, stars: 0 },
-  { id: "5", title: "الدرس التجريبي ٥", unit: "الوحدة التجريبية ٢", status: "locked", progress: 0, stars: 0 },
-  { id: "6", title: "الدرس التجريبي ٦", unit: "الوحدة التجريبية ٢", status: "locked", progress: 0, stars: 0 },
+  {
+    id: "1",
+    title: "الدرس التجريبي ١",
+    unit: "الوحدة الأولى: أسرتي (معاينة تجريبية)",
+    status: "completed",
+    progress: 100,
+    stars: 3,
+  },
+  {
+    id: "2",
+    title: "الدرس التجريبي ٢",
+    unit: "الوحدة الأولى: أسرتي (معاينة تجريبية)",
+    status: "completed",
+    progress: 100,
+    stars: 2,
+  },
+  {
+    id: "3",
+    title: "الدرس التجريبي ٣",
+    unit: "الوحدة الأولى: أسرتي (معاينة تجريبية)",
+    status: "current",
+    progress: 40,
+    stars: 0,
+  },
 ];
 
 export const sampleChild = {
@@ -28,7 +46,7 @@ export const sampleChild = {
   stars: 5,
   completedLessons: 2,
   totalLessons: lessons.length,
-  overallProgress: 40,
+  overallProgress: 80,
   currentLessonId: "3",
 };
 
@@ -40,16 +58,54 @@ export interface PlaceholderGame {
 }
 
 export const games: PlaceholderGame[] = [
-  { id: "match", title: "لعبة المطابقة", description: "وصف تجريبي: طابق بين العناصر المتشابهة.", icon: "puzzle" },
-  { id: "order", title: "لعبة الترتيب", description: "وصف تجريبي: رتّب العناصر بالشكل الصحيح.", icon: "shapes" },
-  { id: "catch", title: "لعبة الالتقاط", description: "وصف تجريبي: التقط العنصر المطلوب.", icon: "target" },
-  { id: "memory", title: "لعبة الذاكرة", description: "وصف تجريبي: تذكّر أماكن البطاقات.", icon: "layers" },
+  {
+    id: "match",
+    title: "لعبة المطابقة",
+    description: "وصف تجريبي: طابق بين العناصر المتشابهة.",
+    icon: "puzzle",
+  },
+  {
+    id: "order",
+    title: "لعبة الترتيب",
+    description: "وصف تجريبي: رتّب العناصر بالشكل الصحيح.",
+    icon: "shapes",
+  },
+  {
+    id: "catch",
+    title: "لعبة الالتقاط",
+    description: "وصف تجريبي: التقط العنصر المطلوب.",
+    icon: "target",
+  },
+  {
+    id: "memory",
+    title: "لعبة الذاكرة",
+    description: "وصف تجريبي: تذكّر أماكن البطاقات.",
+    icon: "layers",
+  },
 ];
 
 export const quizzes = [
-  { id: "q1", title: "الاختبار التجريبي ١", questions: 5, result: "٤ من ٥", status: "completed" as const },
-  { id: "q2", title: "الاختبار التجريبي ٢", questions: 5, result: "٣ من ٥", status: "completed" as const },
-  { id: "q3", title: "الاختبار التجريبي ٣", questions: 5, result: "—", status: "available" as const },
+  {
+    id: "q1",
+    title: "الاختبار التجريبي ١",
+    questions: 5,
+    result: "٤ من ٥",
+    status: "completed" as const,
+  },
+  {
+    id: "q2",
+    title: "الاختبار التجريبي ٢",
+    questions: 5,
+    result: "٣ من ٥",
+    status: "completed" as const,
+  },
+  {
+    id: "q3",
+    title: "الاختبار التجريبي ٣",
+    questions: 5,
+    result: "—",
+    status: "available" as const,
+  },
 ];
 
 export const achievements = [
@@ -72,7 +128,12 @@ export const adminData = {
     { id: "2", name: "سؤال تجريبي ٢", detail: "اختيار من متعدد", state: "مسودة" },
     { id: "3", name: "سؤال تجريبي ٣", detail: "صح أو خطأ", state: "مسودة" },
   ],
-  activities: games.map((g) => ({ id: g.id, name: g.title, detail: "لعبة تعليمية", state: "قيد الإعداد" })),
+  activities: games.map((g) => ({
+    id: g.id,
+    name: g.title,
+    detail: "لعبة تعليمية",
+    state: "قيد الإعداد",
+  })),
   users: [
     { id: "1", name: "مستخدم تجريبي ١", detail: "طفل", state: "تجريبي" },
     { id: "2", name: "مستخدم تجريبي ٢", detail: "ولي أمر", state: "تجريبي" },

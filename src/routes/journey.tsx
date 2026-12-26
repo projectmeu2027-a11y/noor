@@ -1,12 +1,15 @@
+import { useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Lock, Play, Sparkles } from "lucide-react";
+import { Check, Lock, Play, Sparkles, Volume2 } from "lucide-react";
 
 import { AppShell } from "@/components/noor/AppShell";
+import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LiveLearningCatalog } from "@/components/noor/LiveLearning";
 import { Mascot } from "@/components/noor/Mascot";
 import { Card, NoticeBanner, PageHeader, Stars } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
+import { NOOR_UNIT1_WELCOME_AUDIO_URL, NOOR_UNIT1_WELCOME_TEXT, stopAudio } from "@/lib/audio";
 import { useAuth } from "@/lib/auth-context";
 import { curriculumUnits } from "@/lib/curriculum";
 import { isLessonLocked } from "@/lib/lesson-access";
@@ -17,8 +20,8 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/journey")({
   head: () => ({
     meta: pageMeta(
-      "رحلة التعلّم",
-      "مسار التعلّم في منصة نور: الدروس المنجزة والدرس الحالي وخريطة الوحدات الخمس.",
+      "رحلة الوحدة الأولى: أسرتي",
+      "مسار التعلّم في منصة نور للوحدة الأولى «أسرتي» من كتاب الصف الأول الأساسي.",
     ),
   }),
   component: JourneyPage,
@@ -26,13 +29,36 @@ export const Route = createFileRoute("/journey")({
 
 function JourneyPage() {
   const { user, isLoading } = useAuth();
+  const unit1 = curriculumUnits[0];
+
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, []);
+
   return (
     <AppShell>
       <PageHeader
-        title="رحلة التعلّم"
-        subtitle="اتبع الطريق مع نور، وافتح درسًا جديدًا كلما أنهيت درسًا."
+        title="رحلة التعلّم — وحدة أسرتي"
+        subtitle="اتبع الطريق مع نور داخل الوحدة الأولى «أسرتي» وافتح درسًا جديدًا كلما أنهيت درسًا."
         aside={<Mascot priority className="w-24 sm:w-32" />}
       />
+
+      <Card className="mb-8 border-2 border-primary/20 bg-gradient-hero">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="flex items-center gap-2 font-display text-sm font-bold text-primary">
+              <Volume2 className="size-4" aria-hidden="true" />
+              رسالة الترحيب بالرحلة (MP3)
+            </p>
+            <p className="mt-2 text-base font-medium text-foreground">
+              «{NOOR_UNIT1_WELCOME_TEXT}»
+            </p>
+          </div>
+          <AudioControlsBar audioUrl={NOOR_UNIT1_WELCOME_AUDIO_URL} playLabel="استمع إلى نور" />
+        </div>
+      </Card>
 
       {isLoading ? (
         <p role="status">جارٍ التحقق من حسابك…</p>
@@ -101,36 +127,37 @@ function JourneyPage() {
             })}
           </ol>
 
-          <section aria-labelledby="journey-units-title" className="space-y-4">
-            <NoticeBanner title="خريطة وحدات «العربية لغتي» الخمس">
-              هذه المحطات الخمس تعكس فهرس الكتاب المدرسي، وتبقى الدروس الرسمية بانتظار رفع ملف PDF
-              الأصلي ومراجعته.
-            </NoticeBanner>
-            <h2 id="journey-units-title" className="text-2xl font-extrabold text-foreground">
-              محطات الكتاب الخمس ({toArabicDigits(curriculumUnits.length)} وحدات)
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {curriculumUnits.map((unit) => (
-                <Card key={unit.id} className="flex flex-col justify-between gap-3 text-center">
+          {unit1 && (
+            <section aria-labelledby="journey-unit1-title" className="space-y-4">
+              <NoticeBanner title="نطاق النسخة النهائية: الوحدة الأولى «أسرتي» فقط">
+                تم اعتماد الوحدة الأولى «أسرتي» ({toArabicDigits(unit1.items.length)} عناصر من فهرس
+                الكتاب المدرسي) في هذه النسخة، وإخفاء الوحدات الأخرى عن تجربة الطفل.
+              </NoticeBanner>
+              <h2 id="journey-unit1-title" className="text-2xl font-extrabold text-foreground">
+                محطة الوحدة الأولى: {unit1.title}
+              </h2>
+              <Card className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gradient-gold font-display text-2xl font-black text-gold-foreground">
+                    {toArabicDigits(unit1.order)}
+                  </span>
                   <div>
-                    <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-gradient-gold font-display text-xl font-black text-gold-foreground">
-                      {toArabicDigits(unit.order)}
-                    </span>
-                    <h3 className="mt-3 font-display text-lg font-extrabold text-foreground">
-                      {unit.title}
+                    <h3 className="font-display text-xl font-extrabold text-foreground">
+                      الوحدة الأولى: {unit1.title}
                     </h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {toArabicDigits(unit.items.length)} عناصر · بانتظار PDF
+                    <p className="text-sm text-muted-foreground">
+                      {toArabicDigits(unit1.items.length)} عناصر (ص{" "}
+                      {toArabicDigits(unit1.firstPage)}–{toArabicDigits(24)}) · بانتظار PDF الأصلي
                     </p>
                   </div>
-                  <Link to="/lessons" className={buttonStyles({ variant: "soft", size: "sm" })}>
-                    <Sparkles className="size-4" aria-hidden="true" />
-                    عرض المحطة
-                  </Link>
-                </Card>
-              ))}
-            </div>
-          </section>
+                </div>
+                <Link to="/lessons" className={buttonStyles({ variant: "soft", size: "md" })}>
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  عرض دروس الوحدة الأولى
+                </Link>
+              </Card>
+            </section>
+          )}
         </div>
       )}
     </AppShell>

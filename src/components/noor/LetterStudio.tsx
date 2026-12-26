@@ -25,23 +25,26 @@ import {
   findArabicLetter,
   getSimilarLettersFor,
 } from "@/lib/arabic-letters";
-import {
-  playNoorReactionSound,
-  SPEECH_EVALUATION_NOTE,
-  speakArabic,
-  stopSpeaking,
-} from "@/lib/audio";
-import { findCurriculumItem } from "@/lib/curriculum";
+import { SPEECH_EVALUATION_NOTE, stopAudio } from "@/lib/audio";
+import { findCurriculumItem, UNIT_1_LETTER_IDS } from "@/lib/curriculum";
 import { cn } from "@/lib/utils";
 
 type StudioTab = "forms" | "harakat" | "madd" | "writing" | "reading" | "quiz";
 
+const UNIT_1_LETTERS = UNIT_1_LETTER_IDS.map((id) =>
+  ARABIC_LETTERS.find((l) => l.id === id),
+).filter((l): l is (typeof ARABIC_LETTERS)[number] => Boolean(l));
+
+function resolveUnit1Letter(raw?: string | undefined) {
+  if (!raw) return UNIT_1_LETTERS[0]!;
+  const found = findArabicLetter(raw);
+  if (found && UNIT_1_LETTERS.some((l) => l.id === found.id)) return found;
+  return UNIT_1_LETTERS[0]!;
+}
+
 export function LetterStudio({ initialLetter }: { initialLetter?: string | undefined }) {
-  const initial =
-    (initialLetter ? findArabicLetter(initialLetter) : undefined) ?? ARABIC_LETTERS[0]!;
-  const [activeId, setActiveId] = useState<string>(initial.id);
+  const [activeId, setActiveId] = useState<string>(() => resolveUnit1Letter(initialLetter).id);
   const [activeTab, setActiveTab] = useState<StudioTab>("forms");
-  const [slowMode, setSlowMode] = useState(false);
 
   // Interactive comprehension state
   const [readingPicked, setReadingPicked] = useState<number | null>(null);
@@ -54,19 +57,21 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
 
   useEffect(() => {
     if (initialLetter) {
-      const matched = findArabicLetter(initialLetter);
-      if (matched) setActiveId(matched.id);
+      setActiveId(resolveUnit1Letter(initialLetter).id);
     }
   }, [initialLetter]);
 
   useEffect(() => {
     return () => {
-      stopSpeaking();
+      stopAudio();
     };
   }, []);
 
-  const letter = findArabicLetter(activeId) ?? ARABIC_LETTERS[0]!;
-  const similarPeers = useMemo(() => getSimilarLettersFor(letter.id), [letter.id]);
+  const letter = resolveUnit1Letter(activeId);
+  const similarPeers = useMemo(
+    () => getSimilarLettersFor(letter.id).filter((p) => UNIT_1_LETTERS.some((u) => u.id === p.id)),
+    [letter.id],
+  );
   const quizItems = useMemo(() => buildLetterQuizItems(letter.id), [letter.id]);
   const curriculumRef = letter.curriculumItemId
     ? findCurriculumItem(letter.curriculumItemId)
@@ -81,27 +86,14 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
   }, [letter]);
 
   function selectLetter(id: string) {
-    setActiveId(id);
+    setActiveId(resolveUnit1Letter(id).id);
     setReadingPicked(null);
     setMissingPicked(null);
     setQuizAnswers({});
-    const target = findArabicLetter(id);
-    if (target) {
-      void speakArabic(`${target.name}. ${target.exampleWord.word}`, {
-        rate: slowMode ? 0.65 : 0.85,
-      });
-    }
-  }
-
-  function say(text: string) {
-    void speakArabic(text, { rate: slowMode ? 0.65 : 0.88 });
   }
 
   function changeTab(next: StudioTab) {
     setActiveTab(next);
-    if (next === "writing") playNoorReactionSound("writing");
-    else if (next === "reading") playNoorReactionSound("reading");
-    else if (next === "quiz") playNoorReactionSound("teaching");
   }
 
   const tabs: ReadonlyArray<{ id: StudioTab; label: string }> = [
@@ -126,27 +118,22 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
         تُنسب إلى كتاب «العربية لغتي» قبل رفع ملف PDF الأصلي ومراجعته.
       </NoticeBanner>
 
-      {/* 28-letter selector */}
+      {/* Unit 1 («أسرتي») letter selector */}
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-foreground">
-              اختر الحرف ({toArabicDigits(28)} حرفًا)
+              حروف الوحدة الأولى «أسرتي» ({toArabicDigits(UNIT_1_LETTERS.length)} حروف)
             </h2>
             <p className="text-sm text-muted-foreground">{SPEECH_EVALUATION_NOTE}</p>
           </div>
-          <button
-            type="button"
-            aria-pressed={slowMode}
-            onClick={() => setSlowMode((v) => !v)}
-            className={buttonStyles({ variant: slowMode ? "gold" : "outline", size: "sm" })}
-          >
-            {slowMode ? "النطق البطيء: مفعّل" : "تفعيل النطق البطيء"}
-          </button>
+          <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
+            الألف · الواو · الياء · الباء · الميم
+          </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-14">
-          {ARABIC_LETTERS.map((item) => {
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+          {UNIT_1_LETTERS.map((item) => {
             const active = item.id === letter.id;
             return (
               <button
@@ -155,14 +142,14 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 aria-pressed={active}
                 onClick={() => selectLetter(item.id)}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-2 py-1.5 transition-transform hover:-translate-y-0.5 focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring",
+                  "flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 px-3 py-2 transition-transform hover:-translate-y-0.5 focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring",
                   active
                     ? "border-primary bg-gradient-primary text-primary-foreground shadow-pop"
                     : "border-border bg-secondary/45 text-foreground hover:border-primary/50",
                 )}
               >
-                <span className="font-display text-2xl font-black leading-none">{item.symbol}</span>
-                <span className="mt-1 text-[11px] font-bold opacity-90">
+                <span className="font-display text-3xl font-black leading-none">{item.symbol}</span>
+                <span className="mt-1 text-xs font-bold opacity-90">
                   {item.name.replace(/^ال/, "")}
                 </span>
               </button>
@@ -176,7 +163,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
         <div className="grid items-center gap-6 bg-gradient-hero p-6 sm:p-8 md:grid-cols-[auto_minmax(0,1fr)_auto]">
           <div className="mx-auto flex size-32 flex-col items-center justify-center rounded-3xl bg-gradient-primary text-primary-foreground shadow-pop sm:size-36">
             <span className="font-display text-6xl font-black leading-none">{letter.symbol}</span>
-            <span className="mt-1 text-sm font-bold">الحرف {toArabicDigits(letter.order)}</span>
+            <span className="mt-1 text-sm font-bold">الوحدة الأولى</span>
           </div>
 
           <div className="min-w-0 text-center md:text-start">
@@ -186,25 +173,17 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {curriculumRef
-                ? `مرتبط بفهرس الكتاب: ${curriculumRef.title} (صفحة ${toArabicDigits(curriculumRef.page)} — بانتظار PDF الأصلي)`
-                : "حرف تأسيسي ضمن الخطة الأبجدية الكاملة (٢٨ حرفًا)"}
+                ? `مرتبط بفهرس الوحدة الأولى: ${curriculumRef.title} (صفحة ${toArabicDigits(curriculumRef.page)} — بانتظار PDF الأصلي)`
+                : "ضمن حروف الوحدة الأولى «أسرتي»"}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3 md:justify-start">
               <button
                 type="button"
-                onClick={() => say(`حرف ${letter.name}. ${letter.exampleWord.word}`)}
-                className={buttonStyles({ size: "md" })}
-              >
-                <Volume2 aria-hidden="true" />
-                استمع للحرف والكلمة
-              </button>
-              <button
-                type="button"
-                onClick={() => say(letter.exampleWord.syllables.join("، "))}
+                onClick={() => changeTab("madd")}
                 className={buttonStyles({ variant: "gold", size: "md" })}
               >
                 <Layers aria-hidden="true" />
-                اسمع المقاطع
+                المدود والمقاطع
               </button>
               <button
                 type="button"
@@ -214,6 +193,10 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 <PenLine aria-hidden="true" />
                 تدرّب على الكتابة
               </button>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-2 text-xs font-bold text-muted-foreground shadow-soft">
+                <Volume2 className="size-4 text-primary" aria-hidden="true" />
+                تسجيل MP3 لهذا الحرف قيد الإضافة
+              </span>
             </div>
           </div>
 
@@ -266,18 +249,16 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 { label: "وسط الكلمة", form: letter.forms.medial, note: "في منتصف الكلمة" },
                 { label: "آخر الكلمة", form: letter.forms.final, note: "يغلق الكلمة" },
               ].map((entry) => (
-                <button
+                <div
                   key={entry.label}
-                  type="button"
-                  onClick={() => say(`${letter.name} ${entry.label}`)}
-                  className="rounded-3xl border-2 border-border bg-secondary/35 p-5 text-center transition-transform hover:-translate-y-0.5 hover:border-primary"
+                  className="rounded-3xl border-2 border-border bg-secondary/35 p-5 text-center"
                 >
                   <span className="block text-sm font-bold text-primary">{entry.label}</span>
                   <span className="my-2 block font-display text-5xl font-black text-foreground">
                     {entry.form}
                   </span>
                   <span className="text-xs font-bold text-muted-foreground">{entry.note}</span>
-                </button>
+                </div>
               ))}
             </div>
           </Card>
@@ -332,12 +313,6 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                       type="button"
                       onClick={() => {
                         setMissingPicked(opt);
-                        if (isCorrect) {
-                          playNoorReactionSound("happy");
-                          say(`أحسنت! ${letter.missingChallenge.fullWord}`);
-                        } else {
-                          playNoorReactionSound("incorrect");
-                        }
                       }}
                       className={cn(
                         "min-h-14 min-w-16 rounded-2xl border-2 px-5 font-display text-2xl font-black",
@@ -373,7 +348,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
               الحركات القصيرة والسكون والشدة
             </h3>
             <p className="mt-1 text-muted-foreground">
-              اضغط على أي بطاقة للاستماع إلى نطق الحرف معها:
+              تأمّل صوت الحرف مع الحركات القصيرة والسكون والشدة:
             </p>
             <div className="mt-5 grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
               {[
@@ -383,18 +358,16 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 { name: "السكون", mark: letter.harakat.sukun, hint: "وقفة هادئة على الحرف" },
                 { name: "الشدة", mark: letter.harakat.shadda, hint: "نشدّد على الحرف مرتين" },
               ].map((item) => (
-                <button
+                <div
                   key={item.name}
-                  type="button"
-                  onClick={() => say(`${item.mark}. ${item.name}`)}
-                  className="rounded-3xl border-2 border-border bg-secondary/40 p-5 text-center transition-transform hover:-translate-y-0.5 hover:border-primary"
+                  className="rounded-3xl border-2 border-border bg-secondary/40 p-5 text-center"
                 >
                   <span className="block text-sm font-bold text-primary">{item.name}</span>
                   <span className="my-2 block font-display text-5xl font-black text-foreground">
                     {item.mark}
                   </span>
                   <span className="text-xs text-muted-foreground">{item.hint}</span>
-                </button>
+                </div>
               ))}
             </div>
           </Card>
@@ -402,7 +375,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
           <Card>
             <h3 className="text-2xl font-extrabold text-foreground">التنوين بأنواعه الثلاثة</h3>
             <p className="mt-1 text-muted-foreground">
-              نسمع صوت نون ساكنة في آخر الكلمة دون أن نكتبها:
+              نسمع صوت نون ساكنة في آخر الكلمة دون أن نكتبها (مهارة إثرائية مساندة):
             </p>
             <div className="mt-5 grid gap-4 sm:grid-cols-3">
               {[
@@ -410,11 +383,9 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 { name: "تنوين الضم", form: letter.tanween.damm },
                 { name: "تنوين الكسر", form: letter.tanween.kasr },
               ].map((item) => (
-                <button
+                <div
                   key={item.name}
-                  type="button"
-                  onClick={() => say(`${item.form}. ${item.name}`)}
-                  className="rounded-3xl border-2 border-border bg-accent p-5 text-center transition-transform hover:-translate-y-0.5 hover:border-primary"
+                  className="rounded-3xl border-2 border-border bg-accent p-5 text-center"
                 >
                   <span className="block text-sm font-bold text-accent-foreground">
                     {item.name}
@@ -422,7 +393,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                   <span className="mt-2 block font-display text-5xl font-black text-foreground">
                     {item.form}
                   </span>
-                </button>
+                </div>
               ))}
             </div>
           </Card>
@@ -443,11 +414,9 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                 { title: "مد بالواو", short: letter.harakat.damma, long: letter.madd.waw },
                 { title: "مد بالياء", short: letter.harakat.kasra, long: letter.madd.ya },
               ].map((pair) => (
-                <button
+                <div
                   key={pair.title}
-                  type="button"
-                  onClick={() => say(`${pair.short}. ${pair.long}`)}
-                  className="rounded-3xl border-2 border-border bg-secondary/40 p-5 text-center transition-transform hover:-translate-y-0.5 hover:border-primary"
+                  className="rounded-3xl border-2 border-border bg-secondary/40 p-5 text-center"
                 >
                   <span className="block text-sm font-bold text-primary">{pair.title}</span>
                   <div className="mt-3 flex items-center justify-center gap-4 font-display">
@@ -459,7 +428,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                       {pair.long}
                     </span>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           </Card>
@@ -468,9 +437,7 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
             <h3 className="text-2xl font-extrabold text-foreground">
               المقاطع الصوتية في الكلمات التدريبية
             </h3>
-            <p className="mt-1 text-muted-foreground">
-              اضغط على أي مقطع لسماعه، أو اضغط على الكلمة كاملة:
-            </p>
+            <p className="mt-1 text-muted-foreground">تأمّل تقسيم الكلمات إلى مقاطع صوتية واضحة:</p>
             <div className="mt-5 grid gap-4 md:grid-cols-3">
               {[letter.exampleWord, ...letter.practiceWords].map((pw) => (
                 <div
@@ -478,32 +445,20 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                   className="flex flex-col justify-between gap-4 rounded-3xl border border-border bg-secondary/35 p-5"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-3xl font-black text-foreground">
-                        {pw.word}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => say(pw.word)}
-                        aria-label={`استمع لكلمة ${pw.word}`}
-                        className={buttonStyles({ variant: "soft", size: "sm" })}
-                      >
-                        <Volume2 aria-hidden="true" />
-                      </button>
-                    </div>
+                    <span className="font-display text-3xl font-black text-foreground">
+                      {pw.word}
+                    </span>
                     <p className="mt-1 text-sm text-muted-foreground">{pw.meaning}</p>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
                     {pw.syllables.map((syl, sIdx) => (
-                      <button
+                      <span
                         key={`${pw.word}-${sIdx}`}
-                        type="button"
-                        onClick={() => say(syl)}
-                        className="min-h-11 rounded-2xl bg-card px-4 font-display text-xl font-black text-primary shadow-soft hover:bg-accent"
+                        className="inline-flex min-h-11 items-center rounded-2xl bg-card px-4 font-display text-xl font-black text-primary shadow-soft"
                       >
                         {syl}
-                      </button>
+                      </span>
                     ))}
                   </div>
                 </div>
@@ -526,14 +481,9 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-2xl font-extrabold text-foreground">قراءة الجملة وفهم المقروء</h3>
-              <button
-                type="button"
-                onClick={() => say(`${letter.reading.sentence} ${letter.reading.question}`)}
-                className={buttonStyles({ variant: "gold", size: "sm" })}
-              >
-                <Volume2 aria-hidden="true" />
-                اقرأ الجملة والسؤال
-              </button>
+              <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
+                تسجيل MP3 للجملة قيد الإضافة
+              </span>
             </div>
 
             <div className="mt-5 rounded-3xl bg-secondary/55 p-6 text-center">
@@ -553,12 +503,6 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                     type="button"
                     onClick={() => {
                       setReadingPicked(idx);
-                      if (isCorrect) {
-                        playNoorReactionSound("happy");
-                        say(`إجابة صحيحة! ${opt}`);
-                      } else {
-                        playNoorReactionSound("incorrect");
-                      }
                     }}
                     className={cn(
                       "min-h-16 rounded-2xl border-2 p-4 font-display text-lg font-bold transition-transform hover:-translate-y-0.5",
@@ -612,14 +556,6 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                       <p className="font-display text-lg font-extrabold text-foreground">
                         {toArabicDigits(qIdx + 1)}. {q.prompt}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => say(q.speakText)}
-                        className={buttonStyles({ variant: "soft", size: "sm" })}
-                      >
-                        <Volume2 aria-hidden="true" />
-                        اسمع
-                      </button>
                     </div>
                     <div className="mt-3 grid gap-3 sm:grid-cols-3">
                       {q.options.map((opt, oIdx) => {
@@ -631,8 +567,6 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
                             type="button"
                             onClick={() => {
                               setQuizAnswers((prev) => ({ ...prev, [q.id]: oIdx }));
-                              if (right) playNoorReactionSound("happy");
-                              else playNoorReactionSound("incorrect");
                             }}
                             className={cn(
                               "min-h-14 rounded-2xl border-2 px-4 py-2 font-display text-lg font-bold",
@@ -720,11 +654,11 @@ export function LetterStudio({ initialLetter }: { initialLetter?: string | undef
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link to="/lessons" className={buttonStyles({ variant: "outline", size: "md" })}>
           <BookOpen aria-hidden="true" />
-          عرض فهرس الوحدات والدروس
+          عرض دروس الوحدة الأولى «أسرتي»
         </Link>
         <Link to="/games" className={buttonStyles({ variant: "primary", size: "md" })}>
           <Gamepad2 aria-hidden="true" />
-          الذهاب إلى الألعاب الثماني
+          الذهاب إلى ألعاب الوحدة الأولى
           <ArrowLeft aria-hidden="true" />
         </Link>
       </div>

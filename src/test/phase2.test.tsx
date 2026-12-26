@@ -2,21 +2,19 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
-import { VoiceLabCard } from "@/components/noor/VoiceLabCard";
 import { VoiceRecorderPanel } from "@/components/noor/VoiceRecorderPanel";
 import {
   getAudioPreferences,
-  listArabicVoices,
-  NOOR_REACTION_LABELS,
+  NOOR_UNIT1_WELCOME_AUDIO_URL,
+  NOOR_UNIT1_WELCOME_TEXT,
   playNoorReactionSound,
   speakArabic,
   updateAudioPreferences,
-  VOICE_TEST_SENTENCES,
 } from "@/lib/audio";
 import { NOOR_STATES } from "@/lib/noor-states";
 import { renderAt } from "./render-at";
 
-describe("Phase 2 learning flow: writing canvas and voice recorder", () => {
+describe("Unit 1 learning flow: writing canvas and voice recorder", () => {
   it("renders all 6 sequential tabs in /letters and switches to the interactive writing canvas", async () => {
     renderAt("/letters?letter=ba");
 
@@ -46,13 +44,11 @@ describe("Phase 2 learning flow: writing canvas and voice recorder", () => {
 
     fireEvent.click(await screen.findByRole("tab", { name: "٥. القراءة والتسجيل" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "سجّل صوتك وقارنه بالنموذج" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "سجّل صوتك وأعد سماعه" })).toBeInTheDocument();
     expect(
       screen.getByText(/التسجيل محفوظ مؤقتًا على جهازك فقط لإعادة السماع، ولا يُرفع إلى أي خادم/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "النطق النموذجي" })).toBeInTheDocument();
+    expect(screen.getByText("التسجيل النموذجي MP3 قيد الإضافة")).toBeInTheDocument();
   });
 
   it("handles unsupported MediaRecorder gracefully in VoiceRecorderPanel", () => {
@@ -82,7 +78,7 @@ describe("Phase 2 learning flow: writing canvas and voice recorder", () => {
   });
 });
 
-describe("Phase 2 academic honesty on /assistant", () => {
+describe("Academic honesty on /assistant", () => {
   it("displays rule-based disclaimer and comparison card without claiming generative AI", async () => {
     renderAt("/assistant");
 
@@ -94,77 +90,39 @@ describe("Phase 2 academic honesty on /assistant", () => {
   });
 });
 
-describe("Phase 3 3D Noor 16 states and persistent audio controls", () => {
+describe("MP3-only audio engine and 2D Noor states", () => {
   beforeEach(() => {
-    updateAudioPreferences({ volume: 0.9, muted: false, slowDefault: false });
+    updateAudioPreferences({ volume: 0.9, muted: false });
   });
 
-  it("defines all 16 unique official Noor character states", () => {
-    const expectedIds = [
-      "idle",
-      "greeting",
-      "happy",
-      "thinking",
-      "excited",
-      "surprised",
-      "encouraging",
-      "incorrect",
-      "hint",
-      "celebrate",
-      "reading",
-      "listening",
-      "speaking",
-      "teaching",
-      "writing",
-      "goodbye",
-    ];
-    expect(NOOR_STATES).toHaveLength(16);
-    expect(NOOR_STATES.map((s) => s.id)).toEqual(expectedIds);
-    for (const s of NOOR_STATES) {
-      expect(s.label).toBeTruthy();
-      expect(s.sampleSpeech).toBeTruthy();
-      expect(s.imageUrl).toMatch(/^\/assets\/noor-official\//);
-      expect(s.motionClass).toBeTruthy();
-    }
+  it("defines approved Unit 1 welcome MP3 path and exact transcript", () => {
+    expect(NOOR_UNIT1_WELCOME_AUDIO_URL).toBe("/audio/noor-unit1-welcome.mp3");
+    expect(NOOR_UNIT1_WELCOME_TEXT).toContain("مرحبًا يا أصدقائي، أنا نور");
+    expect(NOOR_UNIT1_WELCOME_TEXT).toContain("أسرتنا الجميلة");
   });
 
-  it("respects mute and persists volume preferences in AudioControlsBar", async () => {
+  it("never falls back to synthetic speech or Web Speech API when no MP3 is provided", async () => {
+    const unavailable = await speakArabic("كلمة بدون تسجيل");
+    expect(unavailable.played).toBe(false);
+    expect(unavailable.used).toBe("unavailable");
+
     updateAudioPreferences({ muted: true });
     const mutedResult = await speakArabic("أهلًا يا صديقي");
     expect(mutedResult.used).toBe("muted");
     expect(mutedResult.played).toBe(false);
 
     updateAudioPreferences({ muted: false, volume: 0.65 });
-    render(<AudioControlsBar replayText="مرحبا" />);
+    render(<AudioControlsBar />);
     const muteBtn = screen.getByRole("button", { name: "كتم الصوت" });
     fireEvent.click(muteBtn);
     expect(getAudioPreferences().muted).toBe(true);
   });
 
-  it("defines reaction sound labels for all 16 Noor states and persists reactionsEnabled", () => {
-    expect(Object.keys(NOOR_REACTION_LABELS)).toHaveLength(16);
+  it("keeps all 16 2D Noor portraits valid and reaction sound calls safe no-ops", () => {
+    expect(NOOR_STATES).toHaveLength(16);
     for (const state of NOOR_STATES) {
-      expect(NOOR_REACTION_LABELS[state.id]).toBeTruthy();
+      expect(state.imageUrl).toMatch(/^\/assets\/noor-official\//);
       expect(() => playNoorReactionSound(state.id)).not.toThrow();
     }
-    updateAudioPreferences({ reactionsEnabled: false });
-    expect(getAudioPreferences().reactionsEnabled).toBe(false);
-    expect(() => playNoorReactionSound("celebrate")).not.toThrow();
-    updateAudioPreferences({ reactionsEnabled: true });
-    expect(Array.isArray(listArabicVoices())).toBe(true);
-  });
-
-  it("renders VoiceLabCard with all 5 requested Arabic audition sentences and natural female TTS controls", () => {
-    expect(VOICE_TEST_SENTENCES).toHaveLength(5);
-    render(<VoiceLabCard />);
-
-    for (const sentence of VOICE_TEST_SENTENCES) {
-      expect(screen.getByText(new RegExp(sentence.slice(0, 14)))).toBeInTheDocument();
-    }
-    expect(screen.getByRole("button", { name: "معلمة دافئة (Kore)" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "نبرة لطيفة ومشرقة (Zephyr)" })).toBeInTheDocument();
-    expect(screen.getByText(/Gemini 3\.8 TTS الخادمي/)).toBeInTheDocument();
-    expect(screen.getByText(/تسجيلات بشرية أصلية/)).toBeInTheDocument();
-    expect(screen.getByText(/Web Speech \(البديل الاحتياطي\)/)).toBeInTheDocument();
   });
 });

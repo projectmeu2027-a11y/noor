@@ -23,7 +23,6 @@ import { AudioControlsBar } from "@/components/noor/AudioControlsBar";
 import { buttonStyles } from "@/components/noor/button-styles";
 import { LetterIllustration } from "@/components/noor/LetterIllustration";
 import { Mascot } from "@/components/noor/Mascot";
-import { Noor3DCharacter } from "@/components/noor/Noor3DCharacter";
 import { Card, NoticeBanner, ProgressBar } from "@/components/noor/ui-bits";
 import { toArabicDigits } from "@/lib/arabic";
 import { getNoorStateSpec, type NoorState } from "@/lib/noor-states";
@@ -33,12 +32,8 @@ import {
   getSimilarLettersFor,
   type ArabicLetterData,
 } from "@/lib/arabic-letters";
-import {
-  playNoorReactionSound,
-  SPEECH_EVALUATION_NOTE,
-  speakArabic,
-  stopSpeaking,
-} from "@/lib/audio";
+import { SPEECH_EVALUATION_NOTE, stopAudio } from "@/lib/audio";
+import { UNIT_1_LETTER_IDS } from "@/lib/curriculum";
 import {
   bestScoreByGame,
   clearGameAttempts,
@@ -78,9 +73,19 @@ function shuffleArray<T>(items: readonly T[]): T[] {
   return copy;
 }
 
+const UNIT_1_LETTERS: ArabicLetterData[] = UNIT_1_LETTER_IDS.map((id) =>
+  ARABIC_LETTERS.find((l) => l.id === id),
+).filter((l): l is ArabicLetterData => Boolean(l));
+
+function resolveUnit1Focus(raw?: string | null): ArabicLetterData | undefined {
+  if (!raw) return undefined;
+  const found = findArabicLetter(raw);
+  return found && UNIT_1_LETTERS.some((l) => l.id === found.id) ? found : undefined;
+}
+
 function pickLettersPool(focusLetterId?: string | null): ArabicLetterData[] {
-  const focus = focusLetterId ? findArabicLetter(focusLetterId) : undefined;
-  const others = shuffleArray(ARABIC_LETTERS.filter((l) => l.id !== focus?.id));
+  const focus = resolveUnit1Focus(focusLetterId);
+  const others = shuffleArray(UNIT_1_LETTERS.filter((l) => l.id !== focus?.id));
   if (focus) {
     return [focus, ...others.slice(0, ROUND_LENGTH - 1)];
   }
@@ -88,7 +93,7 @@ function pickLettersPool(focusLetterId?: string | null): ArabicLetterData[] {
 }
 
 function getDistinctDistractors(target: ArabicLetterData, count: number): ArabicLetterData[] {
-  return shuffleArray(ARABIC_LETTERS.filter((l) => l.id !== target.id)).slice(0, count);
+  return shuffleArray(UNIT_1_LETTERS.filter((l) => l.id !== target.id)).slice(0, count);
 }
 
 interface RoundQuestion {
@@ -166,7 +171,7 @@ function buildGameRound(gameType: GameType, focusLetterId?: string | null): Roun
           letter.practiceWords.find((w) => w.plainWord.length >= 2 && w.plainWord.length <= 4) ??
           letter.exampleWord;
         const chars = Array.from(chosenWord.plainWord);
-        const extraChar = ARABIC_LETTERS.find((l) => !chars.includes(l.symbol))?.symbol ?? "م";
+        const extraChar = UNIT_1_LETTERS.find((l) => !chars.includes(l.symbol))?.symbol ?? "م";
         const poolTokens = shuffleArray(
           [...chars, extraChar].map((token, tIdx) => ({
             uid: `${idx}-${tIdx}-${token}`,
@@ -211,7 +216,9 @@ function buildGameRound(gameType: GameType, focusLetterId?: string | null): Roun
         };
       }
       case "similar_letters": {
-        const similarPeers = getSimilarLettersFor(letter.id).filter((p) => p.id !== letter.id);
+        const similarPeers = getSimilarLettersFor(letter.id).filter(
+          (p) => p.id !== letter.id && UNIT_1_LETTERS.some((u) => u.id === p.id),
+        );
         const extraPeers = getDistinctDistractors(letter, 3);
         const combined = [...similarPeers, ...extraPeers]
           .filter((item, index, all) => all.findIndex((x) => x.id === item.id) === index)
@@ -255,7 +262,7 @@ function buildGameRound(gameType: GameType, focusLetterId?: string | null): Roun
         const candidateWord =
           [letter.exampleWord, ...letter.practiceWords].find((w) => w.syllables.length >= 2) ??
           letter.exampleWord;
-        const decoySyllable = ARABIC_LETTERS.find((l) => l.id !== letter.id)?.madd.alif ?? "بَا";
+        const decoySyllable = UNIT_1_LETTERS.find((l) => l.id !== letter.id)?.madd.alif ?? "بَا";
         const poolTokens = shuffleArray(
           [...candidateWord.syllables, decoySyllable].map((token, sIdx) => ({
             uid: `syl-${idx}-${sIdx}-${token}`,
@@ -303,7 +310,7 @@ export function GamesArena({
   initialLetter?: string | undefined;
 }) {
   const [selectedLetterId, setSelectedLetterId] = useState<string>(
-    initialLetter ? (findArabicLetter(initialLetter)?.id ?? "") : "",
+    initialLetter ? (resolveUnit1Focus(initialLetter)?.id ?? "") : "",
   );
   const [activeGame, setActiveGame] = useState<GameType | null>(initialGame ?? null);
   const [questions, setQuestions] = useState<RoundQuestion[]>(() =>
@@ -314,10 +321,8 @@ export function GamesArena({
   const [roundFinished, setRoundFinished] = useState(false);
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ correct: boolean; message: string } | null>(null);
-  const [slowSpeech, setSlowSpeech] = useState(false);
   const [noorState, setNoorState] = useState<NoorState>("idle");
   const [wrongStreak, setWrongStreak] = useState(0);
-  const [show3DCompanion, setShow3DCompanion] = useState(false);
 
   // Sequence state for games 3 & 7
   const [placedTokens, setPlacedTokens] = useState<{ uid: string; token: string }[]>([]);
@@ -330,14 +335,14 @@ export function GamesArena({
   useEffect(() => {
     setAttempts(getGameAttempts());
     return () => {
-      stopSpeaking();
+      stopAudio();
     };
   }, []);
 
   const bestMap = useMemo(() => bestScoreByGame(attempts), [attempts]);
 
   function startGame(gameType: GameType) {
-    stopSpeaking();
+    stopAudio();
     const round = buildGameRound(gameType, selectedLetterId || null);
     setActiveGame(gameType);
     setQuestions(round);
@@ -349,21 +354,15 @@ export function GamesArena({
     setPlacedTokens([]);
     setWrongStreak(0);
     setNoorState("greeting");
-    playNoorReactionSound("greeting");
     startedAtRef.current = Date.now();
-    const first = round[0];
-    if (first) {
-      void speakArabic(first.speakText, { rate: slowSpeech ? 0.65 : 0.85 });
-    }
   }
 
   function exitGame() {
-    stopSpeaking();
+    stopAudio();
     setActiveGame(null);
     setRoundFinished(false);
     setFeedback(null);
     setNoorState("goodbye");
-    playNoorReactionSound("goodbye");
   }
 
   const currentQuestion = questions[currentIndex];
@@ -381,7 +380,6 @@ export function GamesArena({
     setAttempts((prev) => [saved, ...prev]);
     setRoundFinished(true);
     setNoorState("celebrate");
-    playNoorReactionSound("celebrate");
   }
 
   function handleChoiceSelect(choiceId: string, isCorrect: boolean) {
@@ -392,15 +390,12 @@ export function GamesArena({
       setScore((s) => s + 1);
       setWrongStreak(0);
       setNoorState(nextState);
-      playNoorReactionSound(nextState);
       setFeedback({ correct: true, message: `أحسنت! ${currentQuestion.explanation}` });
-      void speakArabic(`أحسنت! ${currentQuestion.explanation}`, { rate: slowSpeech ? 0.7 : 0.9 });
     } else {
       const nextStreak = wrongStreak + 1;
       const nextState: NoorState = nextStreak >= 2 ? "hint" : "incorrect";
       setWrongStreak(nextStreak);
       setNoorState(nextState);
-      playNoorReactionSound(nextState);
       setFeedback({
         correct: false,
         message:
@@ -408,7 +403,6 @@ export function GamesArena({
             ? `تلميح من نور: ${currentQuestion.explanation}`
             : `محاولة جميلة! ${currentQuestion.explanation}`,
       });
-      void speakArabic(currentQuestion.explanation, { rate: slowSpeech ? 0.7 : 0.9 });
     }
   }
 
@@ -436,17 +430,12 @@ export function GamesArena({
       setScore((s) => s + 1);
       setWrongStreak(0);
       setNoorState(nextState);
-      playNoorReactionSound(nextState);
       setFeedback({ correct: true, message: `ممتاز! ${currentQuestion.explanation}` });
-      void speakArabic(`ممتاز! ${currentQuestion.displayWord ?? ""}`, {
-        rate: slowSpeech ? 0.7 : 0.9,
-      });
     } else {
       const nextStreak = wrongStreak + 1;
       const nextState: NoorState = nextStreak >= 2 ? "hint" : "incorrect";
       setWrongStreak(nextStreak);
       setNoorState(nextState);
-      playNoorReactionSound(nextState);
       setFeedback({
         correct: false,
         message:
@@ -454,7 +443,6 @@ export function GamesArena({
             ? `تلميح من نور: ${currentQuestion.explanation}`
             : `لنتعلّم معًا: ${currentQuestion.explanation}`,
       });
-      void speakArabic(currentQuestion.explanation, { rate: slowSpeech ? 0.7 : 0.9 });
     }
   }
 
@@ -470,10 +458,6 @@ export function GamesArena({
     setFeedback(null);
     setPlacedTokens([]);
     setNoorState("encouraging");
-    const nextQ = questions[nextIdx];
-    if (nextQ) {
-      void speakArabic(nextQ.speakText, { rate: slowSpeech ? 0.65 : 0.85 });
-    }
   }
 
   function handleClearHistory() {
@@ -495,14 +479,13 @@ export function GamesArena({
             <div className="grid items-center gap-6 bg-gradient-hero md:grid-cols-[1.15fr_1fr]">
               <div className="p-6 sm:p-8">
                 <p className="font-display text-sm font-bold text-primary">
-                  ٨ ألعاب تفاعلية · صوت ونطق عربي
+                  ٨ ألعاب تفاعلية · الوحدة الأولى «أسرتي»
                 </p>
                 <h2 className="mt-2 font-display text-2xl font-extrabold text-foreground sm:text-3xl">
                   العب وتدرّب مع نور في جزيرة الألعاب!
                 </h2>
                 <p className="mt-2 text-muted-foreground">
-                  اختر حرفًا للتركيز عليه أو العب بكل الحروف، وتدرّب على التمييز السمعي والبصري وتركيب
-                  الكلمات والمقاطع.
+                  اختر حرفًا من حروف الوحدة الأولى «أسرتي» (ا، و، ي، ب، م) أو العب بكل حروفها معًا.
                 </p>
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   <label
@@ -517,8 +500,8 @@ export function GamesArena({
                     onChange={(e) => setSelectedLetterId(e.target.value)}
                     className="min-h-11 rounded-full border-2 border-input bg-card px-4 font-display text-base font-bold text-foreground"
                   >
-                    <option value="">كل الحروف العربية (متنوع)</option>
-                    {ARABIC_LETTERS.map((l) => (
+                    <option value="">كل حروف الوحدة الأولى (٥ حروف)</option>
+                    {UNIT_1_LETTERS.map((l) => (
                       <option key={l.id} value={l.id}>
                         حرف {l.name} ({l.symbol})
                       </option>
@@ -700,26 +683,9 @@ export function GamesArena({
                 النقاط: {toArabicDigits(score)}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSlowSpeech((v) => !v)}
-                aria-pressed={slowSpeech}
-                className={buttonStyles({ variant: slowSpeech ? "gold" : "outline", size: "sm" })}
-              >
-                {slowSpeech ? "نطق بطيء" : "نطق عادي"}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void speakArabic(currentQuestion.speakText, { rate: slowSpeech ? 0.65 : 0.85 })
-                }
-                className={buttonStyles({ variant: "outline", size: "sm" })}
-              >
-                <Volume2 aria-hidden="true" />
-                إعادة الاستماع
-              </button>
-            </div>
+            <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
+              التسجيل الصوتي للأسئلة قيد الإضافة
+            </span>
           </div>
 
           <div className="mt-4">
@@ -744,24 +710,8 @@ export function GamesArena({
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={show3DCompanion}
-                onClick={() => setShow3DCompanion((v) => !v)}
-                className={buttonStyles({ variant: show3DCompanion ? "gold" : "soft", size: "sm" })}
-              >
-                {show3DCompanion ? "إخفاء العرض 3D" : "عرض تخطيطي 3D"}
-              </button>
-              <AudioControlsBar compact />
-            </div>
+            <AudioControlsBar compact showPlayButton={false} />
           </div>
-
-          {show3DCompanion && (
-            <div className="mt-4">
-              <Noor3DCharacter state={noorState} heightClassName="h-56" interactive={false} />
-            </div>
-          )}
 
           <div className="mt-6 space-y-6">
             {currentQuestion.readingPassage && (
@@ -789,17 +739,15 @@ export function GamesArena({
             </div>
 
             {currentQuestion.kind === "listen_pick_letter" && (
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void speakArabic(currentQuestion.speakText, { rate: slowSpeech ? 0.65 : 0.85 })
-                  }
-                  className={buttonStyles({ variant: "gold", size: "lg" })}
-                >
-                  <Volume2 className="size-7" aria-hidden="true" />
-                  اضغط للاستماع إلى الحرف
-                </button>
+              <div className="flex flex-col items-center gap-2 rounded-2xl bg-accent/60 p-4 text-center">
+                <p className="flex items-center gap-2 font-display text-lg font-extrabold text-foreground">
+                  <Volume2 className="size-5 text-primary" aria-hidden="true" />
+                  تلميح الحرف: {currentQuestion.targetLetter.name} (
+                  {currentQuestion.targetLetter.harakat.fatha})
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  التسجيل الصوتي المنفصل لهذا الحرف قيد الإضافة (لا يُستخدم صوت آلي بديل).
+                </p>
               </div>
             )}
 

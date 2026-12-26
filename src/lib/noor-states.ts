@@ -1,6 +1,6 @@
 /*
- * Single source of truth for all 16 official Noor 3D character states.
- * Every state maps to a real educational interaction and clear Arabic cue.
+ * Single source of truth for all 16 official 2D Noor character states.
+ * Every state maps to an approved 2D portrait in /assets/noor-official/.
  */
 
 export type NoorState =

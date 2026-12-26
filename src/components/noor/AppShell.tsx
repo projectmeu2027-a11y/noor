@@ -21,7 +21,6 @@ const childNav = [
 ] as const;
 
 const publicAdultNav = [
-  { to: "/noor-preview", label: "معاينة نور" },
   { to: "/parent", label: "لوحة ولي الأمر" },
   { to: "/login", label: "تسجيل الدخول" },
   { to: "/register", label: "حساب جديد" },
@@ -68,7 +67,6 @@ function useAccountNavigation() {
 
   const accountNav: NavigationItem[] = user
     ? [
-        { to: "/noor-preview", label: "معاينة نور" },
         ...(roles.includes("parent") ? [{ to: "/parent", label: "لوحة ولي الأمر" }] : []),
         ...(roles.includes("admin") ? [{ to: "/admin", label: "لوحة الإدارة" }] : []),
       ]

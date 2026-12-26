@@ -1,8 +1,8 @@
 /*
- * Free, rule-based Arabic reading assistant grounded strictly in:
- * 1) `ARABIC_LETTERS` interactive mastery engine
- * 2) `curriculumUnits` 5-unit table of contents (respecting awaiting-source status)
- * Zero paid LLM API calls. Never invents textbook passages.
+ * Free, rule-based Arabic reading assistant scoped strictly to Unit 1 («أسرتي»):
+ * 1) Unit 1 letters (ا / ى، و، ي، ب، م) from `ARABIC_LETTERS`
+ * 2) `curriculumUnits` (Unit 1 «أسرتي» TOC only, respecting awaiting-source status)
+ * Zero paid LLM API calls. Zero /noor-preview links. Never invents textbook passages.
  */
 
 import { toArabicDigits } from "@/lib/arabic";
@@ -12,22 +12,25 @@ import {
   getSimilarLettersFor,
   type ArabicLetterData,
 } from "@/lib/arabic-letters";
-import { curriculumUnits } from "@/lib/curriculum";
+import { curriculumUnits, UNIT_1_LETTER_IDS } from "@/lib/curriculum";
 
 export interface AssistantActionLink {
   label: string;
-  to: "/letters" | "/games" | "/lessons" | "/noor-preview";
+  to: "/letters" | "/games" | "/lessons";
   search?: Record<string, string>;
 }
 
 export interface AssistantReply {
   text: string;
-  speakText: string;
   action?: AssistantActionLink | undefined;
 }
 
 const HARAKAT_MARKS = new Set(["َ", "ُ", "ِ", "ْ", "ّ", "ً", "ٌ", "ٍ"]);
 const MADD_CHARS = new Set(["ا", "ى", "و", "ي"]);
+
+const UNIT_1_LETTERS: ArabicLetterData[] = UNIT_1_LETTER_IDS.map((id) =>
+  ARABIC_LETTERS.find((l) => l.id === id),
+).filter((l): l is ArabicLetterData => Boolean(l));
 
 export function stripArabicDiacritics(input: string): string {
   return input.replace(/[\u064B-\u065F\u0670]/g, "");
@@ -35,14 +38,13 @@ export function stripArabicDiacritics(input: string): string {
 
 /**
  * Simple rule-based syllable/phonetic splitter for general Arabic words.
- * Looks up known engine words first for exact breakdown, then splits into phonetic segments.
  */
 export function breakArabicWordToSegments(rawWord: string): string[] {
   const cleaned = rawWord.replace(/[^\u0621-\u065F\u0670]/g, "").trim();
   if (!cleaned) return [];
 
   const plainTarget = stripArabicDiacritics(cleaned);
-  for (const letter of ARABIC_LETTERS) {
+  for (const letter of UNIT_1_LETTERS) {
     if (letter.exampleWord.plainWord === plainTarget) {
       return letter.exampleWord.syllables;
     }
@@ -52,7 +54,6 @@ export function breakArabicWordToSegments(rawWord: string): string[] {
     }
   }
 
-  // Fallback general rule-based Arabic grouping (consonant + optional haraka + following sukoon or madd)
   const chars = Array.from(cleaned);
   const units: string[] = [];
   for (const ch of chars) {
@@ -81,25 +82,24 @@ export function breakArabicWordToSegments(rawWord: string): string[] {
 }
 
 function formatLetterReply(letter: ArabicLetterData): AssistantReply {
-  const similar = getSimilarLettersFor(letter.id)
-    .filter((l) => l.id !== letter.id)
+  const similarInUnit1 = getSimilarLettersFor(letter.id)
+    .filter((l) => l.id !== letter.id && UNIT_1_LETTERS.some((u) => u.id === l.id))
     .map((l) => l.symbol)
     .join("، ");
 
   const text = [
-    `حرف ${letter.name} (${letter.symbol}):`,
+    `حرف ${letter.name} (${letter.symbol}) — ضمن الوحدة الأولى «أسرتي»:`,
     `• أشكاله: منفصل (${letter.forms.isolated})، أول الكلمة (${letter.forms.initial})، وسط الكلمة (${letter.forms.medial})، آخر الكلمة (${letter.forms.final}).`,
     `• بالحركات: ${letter.harakat.fatha} (فتحة)، ${letter.harakat.damma} (ضمة)، ${letter.harakat.kasra} (كسرة)، ${letter.harakat.sukun} (سكون).`,
     `• بالمدود: ${letter.madd.alif} – ${letter.madd.waw} – ${letter.madd.ya}.`,
-    `• مثال تدريبي من المحرك: «${letter.exampleWord.word}» (${letter.exampleWord.syllables.join(" + ")}).`,
-    similar ? `• حروف قريبة في الشكل: ${similar}.` : "",
+    `• مثال تدريبي عام: «${letter.exampleWord.word}» (${letter.exampleWord.syllables.join(" + ")}).`,
+    similarInUnit1 ? `• حروف قريبة داخل الوحدة الأولى: ${similarInUnit1}.` : "",
   ]
     .filter(Boolean)
     .join("\n");
 
   return {
     text,
-    speakText: `حرف ${letter.name}. بالفتحة ${letter.harakat.fatha}. بالضمة ${letter.harakat.damma}. بالكسرة ${letter.harakat.kasra}. مثل كلمة ${letter.exampleWord.word}.`,
     action: {
       label: `افتح صفحة حرف ${letter.name}`,
       to: "/letters",
@@ -108,19 +108,18 @@ function formatLetterReply(letter: ArabicLetterData): AssistantReply {
   };
 }
 
-function findLetterInQuery(query: string): ArabicLetterData | undefined {
+function findUnit1LetterInQuery(query: string): ArabicLetterData | undefined {
   const trimmed = query.trim();
   const direct = findArabicLetter(trimmed);
-  if (direct) return direct;
+  if (direct && UNIT_1_LETTERS.some((l) => l.id === direct.id)) return direct;
 
-  // Match single Arabic letter token or "حرف X"
   const afterWord = trimmed.match(/حرف\s+([^\s؟،.!]+)/);
   if (afterWord?.[1]) {
     const matched = findArabicLetter(afterWord[1]);
-    if (matched) return matched;
+    if (matched && UNIT_1_LETTERS.some((l) => l.id === matched.id)) return matched;
   }
 
-  for (const letter of ARABIC_LETTERS) {
+  for (const letter of UNIT_1_LETTERS) {
     const shortName = letter.name.replace(/^ال/, "");
     if (
       trimmed.includes(letter.name) ||
@@ -137,8 +136,7 @@ export function generateNoorReply(input: string): AssistantReply {
   const q = input.trim();
   if (!q) {
     return {
-      text: "اكتب لي اسم أي حرف أو كلمة عربية، وسأساعدك في قراءتها وتحليل مقاطعها الصوتية!",
-      speakText: "اكتب لي اسم أي حرف أو كلمة عربية، وسأساعدك في قراءتها!",
+      text: "اكتب لي سؤالًا عن حروف الوحدة الأولى «أسرتي» (ا، و، ي، ب، م) أو اطلب تحليل كلمة إلى مقاطع!",
     };
   }
 
@@ -149,7 +147,6 @@ export function generateNoorReply(input: string): AssistantReply {
     const segments = breakArabicWordToSegments(word);
     return {
       text: `تحليل كلمة «${word}» إلى مقاطع/وحدات صوتية (${toArabicDigits(segments.length)}):\n${segments.join("  +  ")}\nيمكنك التدرّب أكثر في لعبة تركيب المقاطع!`,
-      speakText: `كلمة ${word} تتكون من: ${segments.join("، ثم ")}`,
       action: {
         label: "جرّب لعبة تركيب المقاطع",
         to: "/games",
@@ -158,51 +155,31 @@ export function generateNoorReply(input: string): AssistantReply {
     };
   }
 
-  // 2. Similar letters comparison ("الفرق بين ..." or "متشابه")
-  if (q.includes("فرق") || q.includes("متشابه")) {
-    const mentioned = ARABIC_LETTERS.filter(
-      (l) => q.includes(l.name) || new RegExp(`(^|\\s)${l.symbol}(\\s|$|[؟،])`).test(q),
-    );
-    const first = mentioned[0];
-    if (first) {
-      const peers = getSimilarLettersFor(first.id);
+  // 2. Unit 1 textbook TOC inquiry
+  if (
+    q.includes("وحد") ||
+    q.includes("كتاب") ||
+    q.includes("منهج") ||
+    q.includes("فهرس") ||
+    q.includes("أسرتي") ||
+    q.includes("دروس")
+  ) {
+    const unit1 = curriculumUnits[0];
+    if (unit1) {
+      const lines = unit1.items
+        .map(
+          (item) =>
+            `• ${item.label ? `${item.label}: ` : ""}${item.title} (ص ${toArabicDigits(item.page)})`,
+        )
+        .join("\n");
       return {
-        text: `تمييز الحروف المتشابهة (${peers.map((p) => p.symbol).join(" / ")}):\n${first.similarHint}`,
-        speakText: first.similarHint,
-        action: {
-          label: "العب لعبة الحروف المتشابهة",
-          to: "/games",
-          search: { game: "similar_letters", letter: first.id },
-        },
+        text: `الوحدة المعتمدة في هذه النسخة هي الوحدة الأولى «${unit1.title}» (${toArabicDigits(unit1.items.length)} عناصر من فهرس كتاب «العربية لغتي – الصف الأول – الفصل الأول»):\n${lines}\n\nملاحظة: نصوص الكتاب وأنشطته الرسمية بانتظار رفع صفحات PDF الأصلية ومراجعتها.`,
+        action: { label: "اعرض دروس الوحدة الأولى", to: "/lessons" },
       };
     }
-    return {
-      text: "يمكنك التدرب على التفريق بين الحروف المتشابهة مثل (ب ت ث)، (ج ح خ)، (س ش)، (ص ض) في لعبة تمييز الحروف المتشابهة!",
-      speakText: "يمكنك التدرب على التفريق بين الحروف المتشابهة في لعبة تمييز الحروف المتشابهة!",
-      action: {
-        label: "افتح لعبة الحروف المتشابهة",
-        to: "/games",
-        search: { game: "similar_letters" },
-      },
-    };
   }
 
-  // 3. Textbook units / TOC inquiry
-  if (q.includes("وحد") || q.includes("كتاب") || q.includes("منهج") || q.includes("فهرس")) {
-    const unitLines = curriculumUnits
-      .map(
-        (u) =>
-          `• الوحدة ${toArabicDigits(u.order)}: ${u.title} (${toArabicDigits(u.items.length)} عناصر، تبدأ صفحة ${toArabicDigits(u.firstPage)})`,
-      )
-      .join("\n");
-    return {
-      text: `فهرس كتاب «العربية لغتي – الصف الأول – الفصل الأول» يضم ${toArabicDigits(curriculumUnits.length)} وحدات:\n${unitLines}\n\nملاحظة: نصوص الكتاب وأنشطته الرسمية بانتظار رفع ملف PDF الأصلي ومراجعته.`,
-      speakText: `يضم فهرس الكتاب خمس وحدات: أسرتي، أنا أحب وطني، أحب النظافة، رسومي المتحركة، ولعبتي المفضلة.`,
-      action: { label: "اعرض صفحة الدروس والفهرس", to: "/lessons" },
-    };
-  }
-
-  // 4. Harakat / Madd general guide
+  // 3. Harakat / Madd / Sukun guide (Unit 1 core skills)
   if (
     q.includes("حركات") ||
     q.includes("فتح") ||
@@ -212,40 +189,36 @@ export function generateNoorReply(input: string): AssistantReply {
     q.includes("مد")
   ) {
     return {
-      text: "الحركات تمنح الحرف صوتًا قصيرًا: الفتحة (ـَ)، الضمة (ـُ)، الكسرة (ـِ)، والسكون (ـْ) يوقف الحرف.\nأما حروف المد الثلاثة (ا، و، ي) فتُطيل الصوت: بَا، بُو، بِي!",
-      speakText: "الحركات صوت قصير: فتحة، ضمة، كسرة، وسكون. والمدود صوت طويل بالألف والواو والياء.",
-      action: { label: "تدرّب في استوديو الحروف", to: "/letters" },
+      text: "في الوحدة الأولى «أسرتي» نتعلّم:\n• الحركات والسكون: الفتحة (ـَ)، الضمة (ـُ)، الكسرة (ـِ)، والسكون (ـْ).\n• حروف المد الثلاثة: الألف (ا / ى)، الواو (و)، الياء (ي) — مثل: بَا، بُو، بِي!",
+      action: { label: "تدرّب في استوديو الوحدة الأولى", to: "/letters" },
     };
   }
 
-  // 5. Games recommendation
+  // 4. Games recommendation
   if (q.includes("لعب") || q.includes("ألعب") || q.includes("تدريب")) {
     return {
-      text: "لدينا ٨ ألعاب تعليمية ممتعة: مطابقة الحروف بالصور، الاستماع، ترتيب الكلمات، الحرف الناقص، الحروف المتشابهة، مطابقة الكلمات، تركيب المقاطع، وفهم المقروء!",
-      speakText: "لدينا ثماني ألعاب تعليمية ممتعة في صفحة الألعاب!",
-      action: { label: "انتقل إلى الألعاب الثماني", to: "/games" },
+      text: "لدينا ٨ ألعاب تفاعلية مخصّصة لحروف الوحدة الأولى «أسرتي» (ا، و، ي، ب، م) والمدود والحركات!",
+      action: { label: "انتقل إلى ألعاب الوحدة الأولى", to: "/games" },
     };
   }
 
-  // 6. Noor preview mention
-  if (q.includes("شكل") || q.includes("شخصية") || q.includes("بومة")) {
+  // 5. Unit 1 specific letter lookup
+  const matchedUnit1 = findUnit1LetterInQuery(q);
+  if (matchedUnit1) {
+    return formatLetterReply(matchedUnit1);
+  }
+
+  // 6. Mentioning a letter outside Unit 1
+  if (q.includes("حرف")) {
     return {
-      text: "يمكنك مشاهدة مقارنة حيّة بين شخصية نور الحالية والتصميم الجديد المقترح بالضغط على زر معاينة نور!",
-      speakText: "يمكنك مشاهدة معاينة شخصية نور الجديدة من هنا.",
-      action: { label: "معاينة شخصية نور", to: "/noor-preview" },
+      text: "تركّز هذه النسخة النهائية على الوحدة الأولى «أسرتي» فقط، وحروفها هي: الألف (ا / ى)، الواو (و)، الياء (ي)، الباء (ب)، والميم (م). اسألني عن أيٍّ منها!",
+      action: { label: "افتح حروف الوحدة الأولى", to: "/letters" },
     };
   }
 
-  // 7. Specific letter lookup
-  const matchedLetter = findLetterInQuery(q);
-  if (matchedLetter) {
-    return formatLetterReply(matchedLetter);
-  }
-
-  // 8. Greeting / default helpful prompt
+  // 7. Default helpful prompt
   return {
-    text: "أهلًا بك يا صديقي! اسألني مثلًا:\n• أخبرني عن حرف الباء\n• حلّل كلمة تُفَّاحَة\n• ما الفرق بين الصاد والضاد؟\n• اعرض وحدات الكتاب الخمس",
-    speakText: "أهلًا بك يا صديقي! اسألني عن أي حرف عربي أو اطلب مني تحليل كلمة إلى مقاطع صوتية.",
-    action: { label: "افتح صفحة تعلّم الحروف", to: "/letters" },
+    text: "أهلًا بك يا صديقي! أنا نور (نسخة الوحدة الأولى «أسرتي»). جرّب أن تسألني:\n• أخبرني عن حرف الباء\n• أخبرني عن حرف الميم\n• اعرض دروس الوحدة الأولى أسرتي\n• حلّل كلمة بَابَا\n• اشرح الحركات والمدود",
+    action: { label: "افتح استوديو الوحدة الأولى", to: "/letters" },
   };
 }

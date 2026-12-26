@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Play, Square, Trash2, Volume2 } from "lucide-react";
+import { Mic, Play, Square, Trash2 } from "lucide-react";
 
 import { buttonStyles } from "@/components/noor/button-styles";
 import { toArabicDigits } from "@/lib/arabic";
-import { speakArabic } from "@/lib/audio";
 import { cn } from "@/lib/utils";
 
 const MAX_RECORD_SECONDS = 15;
@@ -160,21 +159,16 @@ export function VoiceRecorderPanel({
         <div>
           <h4 className="flex items-center gap-2 font-display text-xl font-extrabold text-foreground">
             <Mic className="size-5 text-primary" aria-hidden="true" />
-            سجّل صوتك وقارنه بالنموذج
+            سجّل صوتك وأعد سماعه
           </h4>
           <p className="mt-1 text-sm text-muted-foreground">
-            استمع لنطق {modelLabel} «{modelText}»، ثم سجّل صوتك وأعد سماعه للمقارنة الذاتية.
+            انطق {modelLabel} «{modelText}»، ثم سجّل صوتك وأعد سماعه للتدريب الذاتي.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void speakArabic(modelText, { rate: 0.85 })}
-          className={buttonStyles({ variant: "outline", size: "sm" })}
-        >
-          <Volume2 aria-hidden="true" />
-          النطق النموذجي
-        </button>
+        <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
+          التسجيل النموذجي MP3 قيد الإضافة
+        </span>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">

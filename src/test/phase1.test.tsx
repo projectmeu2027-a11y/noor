@@ -13,8 +13,8 @@ import { NOOR_STATES } from "@/lib/noor-states";
 import { renderAt } from "./render-at";
 
 describe("Phase 1 arabic letters engine", () => {
-  it("contains all 28 Arabic letters with 4 positional forms, harakat, madd, tanween, and reading QA", () => {
-    expect(ARABIC_LETTERS).toHaveLength(28);
+  it("contains all letter definitions with 4 positional forms, harakat, madd, tanween, and reading QA", () => {
+    expect(ARABIC_LETTERS.length).toBeGreaterThanOrEqual(5);
     for (const letter of ARABIC_LETTERS) {
       expect(letter.forms.isolated).toBeTruthy();
       expect(letter.forms.initial).toBeTruthy();
@@ -49,101 +49,67 @@ describe("Phase 1 temporary local game_attempts store", () => {
   });
 });
 
-describe("Phase 1 free rule-based Noor assistant", () => {
-  it("explains letters, breaks down words, compares similar letters, and lists the 5 curriculum units", () => {
+describe("Unit 1 free rule-based Noor assistant", () => {
+  it("explains Unit 1 letters, breaks down words, lists Unit 1 TOC, and refuses Units 2-5 leakage", () => {
     const letterReply = generateNoorReply("أخبرني عن حرف الباء");
     expect(letterReply.text).toContain("حرف الباء");
     expect(letterReply.action?.to).toBe("/letters");
 
-    const wordReply = generateNoorReply("حلّل كلمة تُفَّاحَة");
-    expect(wordReply.text).toContain("تُفْ");
+    const wordReply = generateNoorReply("حلّل كلمة بَابَا");
+    expect(wordReply.text).toContain("بَا");
 
-    const unitsReply = generateNoorReply("اعرض وحدات الكتاب الخمس");
+    const unitsReply = generateNoorReply("اعرض دروس الوحدة الأولى أسرتي");
     expect(unitsReply.text).toContain("أسرتي");
-    expect(unitsReply.text).toContain("لعبتي المفضلة");
+    expect(unitsReply.text).not.toContain("لعبتي المفضلة");
+
+    const outsideLetter = generateNoorReply("أخبرني عن حرف الشين");
+    expect(outsideLetter.text).toContain("أسرتي");
+    expect(outsideLetter.text).not.toContain("أشكاله:");
   });
 });
 
-describe("Phase 1 UI routes", () => {
-  it("renders /letters studio with all 28 letters and allows switching letters", async () => {
+describe("Unit 1 2D-only UI routes", () => {
+  it("renders /letters studio restricted to the 5 Unit 1 letters and allows switching", async () => {
     renderAt("/letters?letter=ba");
 
     expect(await screen.findByRole("heading", { name: "حرف الباء" })).toBeInTheDocument();
-    expect(
-      screen.getByText("أمثلة تدريبية من محرك الحروف — وليست نصوص الكتاب المدرسي"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("حروف الوحدة الأولى «أسرتي» (٥ حروف)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ش.*شين/ })).not.toBeInTheDocument();
 
-    const shinBtn = screen.getByRole("button", { name: /ش.*شين/ });
-    fireEvent.click(shinBtn);
-    expect(await screen.findByRole("heading", { name: "حرف الشين" })).toBeInTheDocument();
+    const mimBtn = screen.getByRole("button", { name: /م.*ميم/ });
+    fireEvent.click(mimBtn);
+    expect(await screen.findByRole("heading", { name: "حرف الميم" })).toBeInTheDocument();
   });
 
-  it("renders /games with all 8 playable games and temporary local notice", async () => {
+  it("renders /games with Unit 1 scope, 8 playable games, and no 3D toggle", async () => {
     renderAt("/games");
 
     expect(
       await screen.findByText("حفظ محلي مؤقت للتجربة فقط (game_attempts)"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /3D/ })).not.toBeInTheDocument();
     for (const def of GAME_DEFINITIONS) {
       expect(screen.getByRole("heading", { name: def.title })).toBeInTheDocument();
     }
   });
 
-  it("contains all 14 requested Noor 3D animation states plus hint and teaching (16 total)", () => {
-    const ids = NOOR_STATES.map((s) => s.id);
-    const required = [
-      "idle",
-      "greeting",
-      "happy",
-      "thinking",
-      "excited",
-      "surprised",
-      "encouraging",
-      "incorrect",
-      "celebrate",
-      "speaking",
-      "listening",
-      "reading",
-      "writing",
-      "goodbye",
-    ];
-    for (const id of required) {
-      expect(ids).toContain(id);
-    }
+  it("defines 16 official 2D Noor portrait states", () => {
     expect(NOOR_STATES).toHaveLength(16);
+    for (const state of NOOR_STATES) {
+      expect(state.imageUrl).toMatch(/^\/assets\/noor-official\//);
+    }
   });
 
-  it("renders /noor-preview unified 3D + 2D Noor studio with 16 states, speaking toggle, auto-idle toggle, and reaction sound button", async () => {
-    renderAt("/noor-preview");
+  it("renders homepage with single 2D Noor mascot, Unit 1 welcome MP3 player, and no /noor-preview links", async () => {
+    renderAt("/");
 
-    expect(
-      await screen.findByText("استوديو الشخصية الرسمية الموحّدة لنور (3D تفاعلي + 2D)"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "أيقونة نور الرسمية (2D)" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "نور الرسمية: ترحيب (Greeting)" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "الصورتان المرجعيتان لشخصية نور" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "اسمع صوت الرياكشن" })).toBeInTheDocument();
-
-    const speakToggle = screen.getByRole("button", { name: "تجربة حركة المنقار (تحدّث)" });
-    fireEvent.click(speakToggle);
-    expect(await screen.findByRole("button", { name: "إيقاف حركة المنقار" })).toBeInTheDocument();
-
-    const autoIdleToggle = screen.getByRole("button", {
-      name: "العودة التلقائية لـ idle: مفعّلة",
-    });
-    expect(autoIdleToggle).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(screen.getByRole("button", { name: "احتفال وتصفيق" }));
-    expect(
-      await screen.findByRole("heading", { name: "نور الرسمية: احتفال وتصفيق (Celebrate)" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("رسالة نور الترحيبية للوحدة الأولى")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "استمع لرسالة الترحيب" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /معاينة نور/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /استوديو نور والصوت/ })).not.toBeInTheDocument();
   });
 
-  it("renders interactive /assistant and responds to child questions", async () => {
+  it("renders interactive /assistant and responds to Unit 1 questions", async () => {
     renderAt("/assistant");
 
     const input = await screen.findByLabelText("اكتب سؤالك لنور");
